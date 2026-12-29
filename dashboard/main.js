@@ -173,12 +173,12 @@ function holdings(items, byAccount) {
     .join("");
 }
 
-function localSavings(complete) {
-  // Compare against funds held on the same platform across all owners in this CSV.
-  if (hosted || !complete) return "";
+function renderSavings(complete) {
+  // Compare against funds held on the same platform across all owners.
+  if ((hosted && !cloudflare) || !complete) return "";
   const [largest, ...others] = feeSavings(rows, allRows);
   if (!largest)
-    return '<p class="savings-clear">✓ Looking good! No same-platform switch among the funds in this CSV cuts fees by 0.10 percentage points or more.</p>';
+    return '<p class="savings-clear">✓ Looking good! No same-platform switch among the funds held cuts fees by 0.10 percentage points or more.</p>';
   const weighted = rate => (100 * rate).toFixed(3) + "%";
   const comparison = ({ provider, from, to, saving, projectedRate }, expandable = false) => {
     const name = escape(provider);
@@ -250,7 +250,7 @@ function renderFees() {
     : "";
   box.innerHTML = `${metrics}<table aria-label="Fees by platform and fund">
     <thead><tr><th>Platform</th><th>Fund</th><th>Annual fee</th><th>Annual cost</th></tr></thead>
-    <tbody>${detail}</tbody>${total}</table>${localSavings(complete)}${summary}
+    <tbody>${detail}</tbody>${total}</table>${renderSavings(complete)}${summary}
     <p>Based on invested value only. Cash and pending relief are excluded. Estimates do not change portfolio balances.</p>`;
 }
 
