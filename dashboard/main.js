@@ -1,0 +1,487 @@
+import "@fontsource-variable/dm-sans";
+import Papa from "papaparse";
+import {
+  createIcons,
+  Moon,
+  Sun,
+  Upload,
+  RefreshCw,
+  Eye,
+  EyeOff,
+  ChevronDown,
+  Clock3,
+} from "lucide";
+
+const $ = (selector) => document.querySelector(selector);
+const icons = () =>
+  createIcons({
+    icons: { Moon, Sun, Upload, RefreshCw, Eye, EyeOff, ChevronDown, Clock3 },
+  });
+
+const themeToggle = $("#theme");
+function updateThemeToggle() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  themeToggle.setAttribute("aria-pressed", String(dark));
+  themeToggle.title = dark ? "Switch to light mode" : "Switch to dark mode";
+}
+updateThemeToggle();
+themeToggle.onclick = () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  updateThemeToggle();
+  try {
+    localStorage.setItem("theme", root.dataset.theme);
+  } catch {
+    // Browsers with storage disabled keep the selection for this page only.
+  }
+};
+
+// Stable category keys keep colours independent of the selected owner and sort order.
+const accountColours = new Map([
+  ["Stocks & Shares ISA", "#376ec2"],
+  ["SIPP", "#223e78"],
+  ["Workplace pension", "#63b5df"],
+]);
+
+function categoryColour(key, name, item) {
+  const colour =
+    key === "provider"
+      ? item.platformColour
+      : key === "symbol"
+        ? item.fundColour
+        : accountColours.get(name);
+  if (/^#[0-9a-f]{6}$/i.test(colour)) return colour;
+  // Keep unfamiliar categories in their chart's colour family.
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+  const hues = {
+    provider: [148, 165, 176],
+    type: [201, 216, 228],
+    symbol: [273, 325, 9, 34],
+  };
+  const hue = hues[key][hash % hues[key].length];
+  return `hsl(${hue} 52% ${36 + ((hash >>> 8) % 28)}%)`;
+}
+
+const currency = new Intl.NumberFormat("en-GB", {
+  style: "currency",
+  currency: "GBP",
+});
+const escape = (value) =>
+  String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+let allRows = [];
+let owner = "";
+let rows = [],
+  source = null,
+  hidden = false;
+const money = (amount) => (hidden ? "••••••" : currency.format(amount));
+const sum = (items) => items.reduce((total, item) => total + item.value, 0);
+const percent = (value, total = sum(rows)) =>
+  total ? (100 * value) / total : 0;
+const pct = (value) => percent(value).toFixed(1) + "%";
+
+function number(text) {
+  const plain = text.replace(/[£,\s]/g, "");
+  if (!/^\d+(\.\d+)?$/.test(plain) || !Number.isFinite(+plain))
+    throw Error(
+      "Missing or invalid units, price or valuation. Check the Current sheet.",
+    );
+  return +plain;
+}
+
+function parse(text) {
+  const csv = Papa.parse(text, { delimiter: ",", skipEmptyLines: "greedy" });
+  const header = csv.data.findIndex(
+    (line) =>
+      line.slice(0, 9).join("|") ===
+      "Provider|Account|Portfolio|Investment|Units|Price date|Unit price|Value|Status",
+  );
+  if (csv.errors.length || header < 0 || header === csv.data.length - 1)
+    throw Error("Select a CSV exported from the Current sheet.");
+  const columns = csv.data[header];
+  return csv.data.slice(header + 1).map((line) => {
+    const [
+      provider,
+      type,
+      portfolio,
+      symbol,
+      units,
+      date,
+      price,
+      value,
+      status,
+    ] = line;
+    if (!provider || !type || !symbol || !date || line.length < 9)
+      throw Error("Incomplete holding in CSV.");
+    const uk = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const iso = uk
+      ? [uk[3], uk[2].padStart(2, "0"), uk[1].padStart(2, "0")].join("-")
+      : date;
+    if (
+      !/^\d{4}-\d\d-\d\d$/.test(iso) ||
+      !Number.isFinite(Date.parse(iso)) ||
+      !new Date(iso).toISOString().startsWith(iso)
+    )
+      throw Error("Expected price dates in YYYY-MM-DD or DD/MM/YYYY format.");
+    const manual = status === "Manual balance";
+    if (manual && !["Cash", "Pending tax relief"].includes(symbol))
+      throw Error("Unknown balance type in Current.");
+    const field = (name) => line[columns.indexOf(name)]?.trim() || "";
+    return {
+      owner: field("Owner") || "Unassigned",
+      theme: field("Theme"),
+      order: Number(field("Display order") || Infinity),
+      wrapper: field("Wrapper"),
+      platformColour: field("Platform colour"),
+      showPortfolio: field("Show portfolio name").toLowerCase() !== "false",
+      displayName: field("Display name") || symbol,
+      fundColour: field("Fund colour"),
+      accountId: field("Account ID"),
+      provider,
+      type,
+      portfolio,
+      symbol,
+      manual,
+      units: manual ? null : number(units),
+      date: iso,
+      price: manual ? null : number(price),
+      value: number(value),
+      status,
+    };
+  });
+}
+
+function groups(key, items = rows) {
+  const map = new Map();
+  for (const row of items) {
+    const name =
+      key === "account"
+        ? row.accountId || JSON.stringify([row.provider, row.type])
+        : row[key];
+    if (!map.has(name)) map.set(name, []);
+    map.get(name).push(row);
+  }
+  return Array.from(map, ([name, items]) => ({
+    name,
+    items,
+    value: sum(items),
+  })).sort((a, b) => b.value - a.value);
+}
+
+function drawAllocation(chart, investments) {
+  const key = chart.dataset.group;
+  const items = key === "symbol" ? investments : rows;
+  const parts = groups(key, items);
+  const total = sum(items);
+  let start = 0;
+  const stops = [];
+  const legend = parts
+    .map(({ name, value, items }) => {
+      const colour = categoryColour(key, name, items[0]);
+      const share = percent(value, total);
+      const end = start + share;
+      if (end > start)
+        stops.push(
+          colour +
+            " " +
+            start +
+            "% " +
+            (end - Math.min(0.45, (end - start) / 4)) +
+            "%",
+          "var(--surface) 0 " + end + "%",
+        );
+      start = end;
+      return `<div class="legend" style="--accent:${colour}"><i></i><span>${escape(key === "symbol" ? items[0].displayName : name)}</span><b>${money(value)}</b><small>${share.toFixed(1)}%</small></div>`;
+    })
+    .join("");
+  const label = {
+    symbol: parts.length === 1 ? "Fund" : "Funds",
+    type: parts.length === 1 ? "Account" : "Accounts",
+    provider: parts.length === 1 ? "Platform" : "Platforms",
+  }[key];
+  chart.innerHTML = `<div class="ring" style="background:${stops.length ? "conic-gradient(" + stops.join(",") + ")" : "var(--line)"}"><div><strong>${parts.length}</strong>${label}</div></div><div class="key">${legend}</div>`;
+}
+
+function drawAccountSplit() {
+  const pensions = { label: "Pension", colour: "#292933", value: 0 };
+  const isas = {
+    label: "ISA",
+    colour: "#f5ce36",
+    value: 0,
+  };
+  const other = { label: "Other", colour: "#899aa8", value: 0 };
+  for (const row of rows) {
+    const wrapper = row.wrapper || row.type;
+    if (["Pension", "SIPP", "Workplace pension"].includes(wrapper)) {
+      pensions.value += row.value;
+    } else if (/\bISA$/i.test(wrapper.trim())) {
+      isas.value += row.value;
+    } else {
+      other.value += row.value;
+    }
+  }
+  const parts = other.value ? [pensions, other, isas] : [pensions, isas];
+  const section = $("#wrappers");
+  const total = sum(parts);
+  section.querySelector(".split-labels").innerHTML = parts
+    .map(
+      ({ label, colour, value }) =>
+        `<div style="--accent:${colour}"><span>${label}</span><b>${money(value)}</b><small>${percent(value, total).toFixed(1)}%</small></div>`,
+    )
+    .join("");
+  section.querySelector(".split-bar").innerHTML = parts
+    .filter((part) => part.value > 0)
+    .map(
+      ({ colour, value }) =>
+        `<div style="background:${colour};width:${percent(value, total)}%"></div>`,
+    )
+    .join("");
+}
+
+function valuationDateLabel(daysAgo, manual) {
+  if (manual) return "<small>Balance date</small>";
+  if (daysAgo === 0) return "<small>Today’s price</small>";
+  if (daysAgo < 0) return '<small class="Forward">Forward-dated price</small>';
+  const when = daysAgo === 1 ? "yesterday" : daysAgo + " days ago";
+  return `<small class="Earlier">Valued using the price from ${when}</small>`;
+}
+
+function holdings(items, byAccount) {
+  const today = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Europe/London",
+  });
+  return items
+    .sort((a, b) => b.value - a.value)
+    .map((r) => {
+      const date = new Date(r.date).toLocaleDateString("en-GB", {
+        timeZone: "UTC",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+      const labels = [r.owner, r.provider];
+      if (r.showPortfolio) {
+        if (!byAccount) labels.push(r.type);
+        if (r.portfolio) labels.push(r.portfolio);
+      }
+      const account = labels.join(" · ");
+      const quantity = r.manual
+        ? "Manual balance"
+        : `${hidden ? "••••" : r.units} units<small>£${r.price} per unit</small>`;
+      const daysAgo = (Date.parse(today) - Date.parse(r.date)) / 86400000;
+      const detail = valuationDateLabel(daysAgo, r.manual);
+      return `<div class="holding"><b>${escape(r.displayName)}<small>${escape(account)}</small></b>
+      <span>${quantity}</span><span>${date}${detail}</span><b>${money(r.value)}</b></div>`;
+    })
+    .join("");
+}
+
+function render() {
+  const people = new Map(allRows.map((row) => [row.owner, row]));
+  const owners = [...people.keys()].sort(
+    (a, b) => people.get(a).order - people.get(b).order || a.localeCompare(b),
+  );
+  if (!owners.includes(owner)) owner = "";
+  const portfolio = people.get(owner)?.theme || "family";
+  if (document.documentElement.dataset.portfolio !== portfolio) {
+    document.documentElement.dataset.portfolio = portfolio;
+    drawWave();
+  }
+  rows = owner ? allRows.filter((r) => r.owner === owner) : allRows;
+  const nav = $("nav");
+  nav.replaceChildren();
+  function addTab(label, person) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.setAttribute("aria-pressed", owner === person);
+    button.onclick = () => {
+      owner = person;
+      render();
+      $("nav [aria-pressed=true]").focus({ preventScroll: true });
+    };
+    nav.append(button);
+  }
+  addTab("Family", "");
+  for (const person of owners) addTab(person, person);
+  const accounts = groups("account");
+  const providers = groups("provider");
+  const funds = groups("symbol");
+  const investments = rows.filter((r) => !r.manual);
+  const count = new Set(investments.map((r) => r.symbol)).size;
+  const balances = groups(
+    "symbol",
+    rows.filter((r) => r.manual),
+  );
+  $("#balances").hidden = !balances.length;
+  $("#balances").textContent = balances.length
+    ? [
+        "Invested " + money(sum(investments)),
+        ...balances.map((b) => b.name + " " + money(b.value)),
+      ].join("  ·  ")
+    : "";
+  $("h1").textContent = owner ? owner + "’s portfolio" : "Portfolio overview";
+  $("#total").textContent = money(sum(rows));
+  $("#counts").textContent = [
+    providers.length + (providers.length === 1 ? " Platform" : " Platforms"),
+    accounts.length + (accounts.length === 1 ? " account" : " accounts"),
+    count + (count === 1 ? " investment" : " investments"),
+  ].join("   •   ");
+  document
+    .querySelectorAll(".allocation")
+    .forEach((chart) => drawAllocation(chart, investments));
+  drawAccountSplit();
+  const dates = investments.map((r) => r.date).sort();
+  const format = (d) =>
+    new Date(d).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  const range = !dates.length
+    ? ""
+    : dates[0] === dates.at(-1)
+      ? format(dates[0])
+      : format(dates[0]) + " – " + format(dates.at(-1));
+  $("#priceDates").textContent = range ? "Price dates · " + range : "";
+  $("#accounts").innerHTML = groupedRows(accounts, true);
+  $("#holdings").innerHTML = groupedRows(funds, false);
+  icons();
+}
+
+function holdingTotal(items, value) {
+  const units = items.reduce((total, item) => total + item.units, 0);
+  const quantity = hidden
+    ? "••••"
+    : units.toLocaleString("en-GB", { maximumFractionDigits: 12 });
+  return `<div class="holding holding-total"><b>Total</b>
+    <span>${items[0].manual ? "" : quantity + " units"}</span>
+    <b>${money(value)}</b></div>`;
+}
+
+function groupedRows(list, byAccount) {
+  return list
+    .map(({ name, items, value }) => {
+      const title = byAccount ? items[0].provider : items[0].displayName;
+      const subtitle = byAccount
+        ? items[0].type
+        : items.length === 1
+          ? "1 position"
+          : items.length + " positions";
+      const total =
+        !byAccount && items.length > 1 ? holdingTotal(items, value) : "";
+      return `<details><summary><i data-lucide="chevron-down"></i><b>${escape(title)}</b><span>${escape(subtitle)}</span><b>${money(value)}</b><small>${pct(value)}</small></summary>${holdings(items, byAccount)}${total}</details>`;
+    })
+    .join("");
+}
+
+const hosted = Boolean(window.google?.script?.run);
+if (hosted) $("#sample").textContent = "Use Google Sheets";
+
+async function load(next, refresh = false) {
+  $("#refresh").disabled = true;
+  $("#error").hidden = true;
+  try {
+    const file = next?.getFile ? await next.getFile() : next;
+    let text;
+    if (file) {
+      text = await file.text();
+    } else if (hosted) {
+      const view = await new Promise((resolve, reject) => {
+        const runner = window.google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject);
+        if (refresh) runner.refreshEtfs();
+        else runner.recalculateTracker();
+      });
+      text = Papa.unparse(view);
+    } else {
+      text = await (await fetch("/sample.csv", { cache: "no-store" })).text();
+    }
+    allRows = parse(text);
+    source = next;
+    $("#source").textContent = file
+      ? "Local CSV"
+      : hosted
+        ? "Google Sheets"
+        : "Sample data";
+    $("#refresh").title =
+      hosted && !file
+        ? "Refresh ETF closes for all portfolios"
+        : "Reload data for all portfolios";
+    $("#updated").innerHTML =
+      '<i data-lucide="clock-3"></i> Loaded ' +
+      new Date().toLocaleTimeString("en-GB");
+    render();
+  } catch (error) {
+    $("#error").textContent = "Refresh failed. " + error.message;
+    $("#error").hidden = false;
+  } finally {
+    $("#refresh").disabled = false;
+  }
+}
+
+$("#refresh").onclick = () => {
+  if (source && !source.getFile) $("#file").click();
+  else load(source, true);
+};
+$("#privacy").onclick = () => {
+  hidden = !hidden;
+  $("#privacy").setAttribute(
+    "aria-label",
+    hidden ? "Show balances" : "Hide balances",
+  );
+  $("#privacy").innerHTML =
+    '<i data-lucide="' + (hidden ? "eye-off" : "eye") + '"></i>';
+  render();
+};
+
+$("#import").onclick = () => $("dialog").showModal();
+$("#close").onclick = () => $("dialog").close();
+$("#sample").onclick = () => {
+  $("dialog").close();
+  load(null);
+};
+$("#choose").onclick = async () => {
+  $("dialog").close();
+  if (!window.showOpenFilePicker) return $("#file").click();
+  try {
+    const [handle] = await window.showOpenFilePicker();
+    await load(handle);
+  } catch (error) {
+    if (error.name !== "AbortError") $("#file").click();
+  }
+};
+$("#file").onchange = (event) => {
+  if (event.target.files.length) load(event.target.files[0]);
+  event.target.value = "";
+};
+
+const canvas = $("canvas");
+function drawWave() {
+  const w = (canvas.width = canvas.clientWidth * 2);
+  const h = (canvas.height = canvas.clientHeight * 2);
+  const ctx = canvas.getContext("2d");
+  ctx.strokeStyle = getComputedStyle(canvas).getPropertyValue("--wave").trim();
+  for (let i = 0; i < 55; i++) {
+    ctx.beginPath();
+    ctx.globalAlpha = 0.18 + i * 0.006;
+    ctx.lineWidth = 1.4;
+    for (let x = 0; x <= w; x += 3) {
+      const t = x / w;
+      const y =
+        0.69 +
+        i * 0.012 -
+        0.46 * t +
+        0.21 * Math.sin(t * 10 + i * 0.046) +
+        0.09 * Math.sin(t * 5 - i * 0.055);
+      ctx.lineTo(x, h * y);
+    }
+    ctx.stroke();
+  }
+}
+new ResizeObserver(drawWave).observe(canvas);
+load(null);

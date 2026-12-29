@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Portfolio overview</title>
+    <script>
+      const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("theme") || systemTheme;
+      } catch {
+        document.documentElement.dataset.theme = systemTheme;
+      }
+    </script>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap line">
+        <nav aria-label="Portfolio views"></nav>
+        <div class="source">
+          <button id="theme" aria-label="Dark mode">
+            <i data-lucide="moon"></i><i data-lucide="sun"></i>
+          </button>
+          <div class="sync-info">
+            <span id="source">Sample data</span>
+            <span id="updated" aria-live="polite"></span>
+          </div>
+          <button id="import"><i data-lucide="upload"></i>Import CSV</button>
+          <button id="refresh" title="Reload data for all portfolios">
+            <i data-lucide="refresh-cw"></i>Refresh
+          </button>
+          <input hidden type="file" id="file" accept=".csv,text/csv" />
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <h1 class="heading">Portfolio overview</h1>
+      <p id="error" role="alert" hidden></p>
+      <div id="overview">
+        <section class="hero">
+          <canvas aria-hidden="true"></canvas>
+          <div class="line">
+            Total portfolio value<button
+              id="privacy"
+              aria-label="Hide balances"
+            >
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+          <strong id="total"></strong>
+          <div id="counts"></div>
+          <div id="balances" hidden></div>
+        </section>
+        <section class="split" id="wrappers" aria-label="Pension and ISA">
+          <div class="split-labels"></div>
+          <div class="split-bar" aria-hidden="true"></div>
+        </section>
+        <div class="cards">
+          <section>
+            <h2>Platforms</h2>
+            <div class="allocation" data-group="provider"></div>
+          </section>
+          <section>
+            <h2>Accounts</h2>
+            <div class="allocation" data-group="type"></div>
+          </section>
+          <section>
+            <h2>Funds</h2>
+            <div class="allocation" data-group="symbol"></div>
+          </section>
+        </div>
+      </div>
+      <section class="table">
+        <h2>Account Details <small id="priceDates"></small></h2>
+        <div id="accounts"></div>
+      </section>
+      <section class="table">
+        <h2>Fund Details</h2>
+        <div id="holdings"></div>
+      </section>
+    </main>
+    <dialog>
+      <h2>Portfolio data</h2>
+      <p>
+        Download the Current tab from Google Sheets as a CSV, then open it here.
+        The file stays on this device. Refresh rereads the file or prompts you
+        to select it again. Import again after exporting a new copy.
+      </p>
+      <div class="line">
+        <button id="sample">Use sample data</button
+        ><button id="choose">Open CSV</button>
+      </div>
+      <button id="close" aria-label="Close">×</button>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
