@@ -21,3 +21,11 @@ snapshots/
 dashboard/dist/
 price-check.json
 src/Dashboard.html
+
+.wrangler/
+.dev.vars*
+.cloudflare-dist/
+*service-account*.json
+*credentials*.json
+*.pem
+*.key

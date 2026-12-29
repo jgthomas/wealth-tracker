@@ -11,13 +11,18 @@
     "lan": "npm run build && node lan.mjs",
     "build:gas": "node build-gas.mjs",
     "prepush": "npm run build:gas",
-    "deploy": "npm run build:gas && node deploy.mjs"
+    "deploy": "npm run build:gas && node deploy.mjs",
+    "build:cf": "vite build dashboard --mode cloudflare --outDir ../.cloudflare-dist --emptyOutDir",
+    "dev:cf": "npm run build:cf && wrangler dev --local",
+    "deploy:cf": "npm run build:cf && wrangler deploy"
   },
   "devDependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",
     "@google/clasp": "3.4.1",
+    "jose": "6.3.1",
     "lucide": "^1.96.0",
     "papaparse": "^5.7.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "wrangler": "4.177.0"
   }
 }

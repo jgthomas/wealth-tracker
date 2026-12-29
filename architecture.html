@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wealth Tracker • How access and data work</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e6edf3;color:#162f45;font:16px/1.42 system-ui,sans-serif}
+section{max-width:1160px;margin:24px auto;padding:36px 44px;background:white}
+header,footer{display:flex;justify-content:space-between;color:#52687b;font-size:13px;font-weight:700;letter-spacing:1.4px}
+h1{font-size:35px;letter-spacing:-1px;margin:14px 0 4px}p{margin:0 0 16px}h2{font-size:18px;color:var(--ink,#16394a);margin:16px 0 8px}
+.a{--ink:#294ca2;--bg:#eef3ff}.b{--ink:#00695c;--bg:#e5f7f3}.c{--ink:#90440a;--bg:#fff3e4}
+.flow{display:grid;grid-template-columns:1fr 90px 1fr 90px 1fr;align-items:stretch}
+article{background:var(--bg);padding:14px 16px;border-radius:10px;font-size:15px}
+strong{display:block;font-size:18px;margin-bottom:4px;color:var(--ink)}
+i{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ink);font:600 12px system-ui;text-align:center}
+i:after{content:'⟶';font-size:28px;line-height:1.1}
+aside{background:#122e45;color:#fff;padding:14px 18px;border-radius:10px;margin-top:20px;font-size:15px}footer{border-top:1px solid #dfe7ef;margin-top:20px;padding-top:12px;letter-spacing:0}
+code{font-size:.94em;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid #dfe7ef;vertical-align:top}th{background:#edf2f7}td:first-child{font-weight:600;width:27%}td:nth-child(2){width:32%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media screen and (max-width:800px){section{margin:0 0 12px;padding:20px}.flow,.grid{grid-template-columns:1fr}i{padding:8px}i:after{content:'↓';font-size:20px}table,tbody,tr,td{display:block}th{display:none}td:first-child,td:nth-child(2),td{width:auto;border:0;padding:3px}tr{padding:8px 0;border-bottom:1px solid #ddd}h1{font-size:28px}footer{display:block}}
+@page{size:A4 landscape;margin:0}
+@media print{body{zoom:.81;background:white;print-color-adjust:exact}section{max-width:none;margin:0;padding:36px 40px;break-after:page}section:last-child{break-after:auto}}
+
+#settings a{color:var(--ink);text-underline-offset:3px;font-weight:700}
+#settings article{padding:16px 20px}
+#settings h2{margin:0 0 9px;font-size:20px}
+#settings p{margin:0 0 10px}
+#settings article p:last-child{margin:0}
+#settings b{color:var(--ink)}
+#settings .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+@media print{#settings .grid{grid-template-columns:1fr 1fr}}
+</style>
+<section>
+<header>WEALTH TRACKER <span>01 / 03</span></header>
+<h1>How the dashboard gets its numbers</h1>
+<p>Your Google account identifies you. A separate Google service account lets the Worker read the spreadsheet.</p>
+<div class="a">
+<h2>01 &nbsp; Who can open the dashboard?</h2>
+<div class="flow">
+<article><strong>Browser</strong>You visit the workers.dev address. Cloudflare Access asks you to sign in with Google when needed.</article>
+<i>sign in</i>
+<article><strong>Google sign-in</strong>The OAuth web client connects Google to Cloudflare. Google confirms your identity and returns you to Access.</article>
+<i>identity</i>
+<article><strong>Cloudflare Access</strong>The policy requires Google login and the approved email. Access forwards a signed token to the Worker.</article>
+</div></div>
+<div class="b">
+<h2>02 &nbsp; How does an authorised request reach the sheet?</h2>
+<div class="flow">
+<article><strong>Cloudflare Worker</strong>Checks the token and email on every request. Serves the dashboard files and handles <code>/api/portfolio</code>.</article>
+<i>signed<br>request</i>
+<article><strong>Service account</strong>The Worker uses its private key to request a short-lived Google token with read-only Sheets access.</article>
+<i>read token</i>
+<article><strong>Google Sheets API</strong>Checks the workbook’s sharing permissions. The Worker requests columns A to R of the <b>Current</b> tab.</article>
+</div></div>
+<div class="c">
+<h2>03 &nbsp; What puts the numbers in Current?</h2>
+<div class="flow">
+<article><strong>Inputs</strong>You maintain dated holdings, cash and pending relief in Sheets. Price providers supply the quotes.</article>
+<i>units + prices</i>
+<article><strong>Google Apps Script</strong>Runs in Google’s environment. A refresh saves quotes and calculates valuations. A recalculation uses saved quotes.</article>
+<i>writes</i>
+<article><strong>Current tab</strong>Stores the calculated rows in the same private workbook that the Worker reads above. Reload reads this snapshot.</article>
+</div></div>
+<aside><b>Return path &nbsp; · &nbsp; Current → Sheets API → Worker → browser.</b> The browser receives the rows and calculates the totals and charts. Every approved viewer receives all family rows. The tabs only filter the display.</aside>
+<footer>Two identities &nbsp; / &nbsp; One private workbook <span>Configuration and troubleshooting →</span></footer>
+</section>
+<section>
+<header>WEALTH TRACKER <span>02 / 03</span></header>
+<h1>What each setting connects</h1>
+<p>One Google Cloud project holds the sign-in client and the service account. They have separate jobs and credentials.</p>
+<div class="grid">
+<article class="a"><strong>Google Auth Platform → Access</strong>The consent screen identifies the app. The web client’s ID and secret go into Cloudflare’s Google identity provider. The authorised origin is the HTTPS team domain. Google returns the browser to <code>/cdn-cgi/access/callback</code> on that domain.</article>
+<article class="b"><strong>Google Cloud IAM → Sheets</strong>The Sheets API is enabled in the project. Sharing the workbook with the service account’s email as Viewer grants read access to the whole file. The Worker limits its query to <code>Current!A:R</code>. The service account needs no project role.</article>
+</div>
+<h2>Five private settings in the Worker</h2>
+<table><thead><tr><th>Worker secret</th><th>Where it comes from</th><th>What the Worker checks or uses</th></tr></thead><tbody>
+<tr><td><code>ACCESS_TEAM_DOMAIN</code></td><td>Zero Trust team domain</td><td>Expected token issuer and source of public signing keys.</td></tr>
+<tr><td><code>ACCESS_AUD</code></td><td>Access application’s audience tag</td><td>Confirms the token belongs to this application.</td></tr>
+<tr><td><code>ALLOWED_EMAILS</code></td><td>List maintained alongside the policy</td><td>Second email check. Update both lists when access changes.</td></tr>
+<tr><td><code>GOOGLE_SERVICE_ACCOUNT</code></td><td>Service account JSON key</td><td>Signs requests for Google tokens. Keep this key private.</td></tr>
+<tr><td><code>SPREADSHEET_ID</code></td><td>Workbook URL between /d/ and /edit</td><td>Selects the workbook. The code fixes the tab and range.</td></tr>
+</tbody></table>
+<h2>Where to look if something breaks</h2>
+<div class="grid">
+<article class="a"><strong>Sign-in or access denied</strong>Check the Google callback and Access policy first. If Google login succeeds, check the Worker’s team domain, audience and email. The Access rule must cover all production traffic.</article>
+<article class="b"><strong>Dashboard opens but data fails</strong>Check the service key, Sheets API, Viewer sharing, workbook ID and Current tab. If values are old, use Apps Script to update them, then reload the dashboard.</article>
+</div>
+<aside><b>Apps Script controls</b> &nbsp; <code>refreshTracker()</code> updates configured feeds. &nbsp; <code>refreshEtfs()</code> updates ETFs only.<br><code>recalculateTracker()</code> uses stored prices. The Cloudflare dashboard’s Reload button runs none of these functions.</aside>
+<footer>Wrangler deploys code and sets secrets. It plays no part in a dashboard visit.<span>Where to change settings →</span></footer>
+</section>
+<section id="settings">
+<header>WEALTH TRACKER <span>03 / 03</span></header>
+<h1>Where do I change it?</h1>
+<p>Underlined links open the admin consoles. Choose the Cloudflare account that owns the Worker and the <b>Wealth Tracker</b> project in Google Cloud.</p>
+<div class="grid">
+<article class="a">
+<h2>01 &nbsp; <a href="https://dash.cloudflare.com/">Cloudflare</a> · Website and secrets</h2>
+<p><b>Workers &amp; Pages → wealth-tracker</b><br>This is the production website. Open <b>Deployments</b> for releases. From the repository, <code>npm run deploy:cf</code> publishes the site and Worker.</p>
+<p><b>Domains → Production → Manage Worker access</b><br>Check that <b>All traffic</b> uses <b>Wealth Tracker – Personal</b>. The Security tab shows the active policies. Preview URLs are disabled.</p>
+<p><b>Settings → Variables and Secrets</b><br>Manage the five bindings on page 2. To replace a secret locally, run <code>npx wrangler secret put NAME</code> and supply the value at the prompt.</p>
+</article>
+<article class="a">
+<h2>02 &nbsp; <a href="https://one.dash.cloudflare.com/">Zero Trust</a> · Who can sign in</h2>
+<p><b>Access controls → Policies → Wealth Tracker – Personal</b><br>Allow the exact email, require Google and set the policy session to one month. Also update <code>ALLOWED_EMAILS</code> in the Worker when changing viewers.</p>
+<p><b>Access controls → Applications → production app → Edit</b><br>Under <b>Additional settings</b>, find the audience tag for <code>ACCESS_AUD</code>. Find <code>ACCESS_TEAM_DOMAIN</code> in <b>Settings → Team domain</b>.</p>
+<p><b>Integrations → Identity providers → Google</b><br>Enter the OAuth client ID and secret from Google Cloud below. Use Test to check Google sign-in separately from the access policy.</p>
+</article>
+<article class="b">
+<h2>03 &nbsp; <a href="https://console.cloud.google.com/">Google Cloud</a> · Wealth Tracker project</h2>
+<p><b>Google Auth Platform → <a href="https://console.cloud.google.com/auth/clients">Clients</a> → Cloudflare Access</b><br>The web client stores the team origin and callback URL from page 2. <a href="https://console.cloud.google.com/auth/branding">Branding</a> controls the consent screen. <a href="https://console.cloud.google.com/auth/audience">Audience</a> controls Testing, Production and test users.</p>
+<p><b>APIs &amp; Services → Library → <a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com">Google Sheets API</a></b><br>Enable this API once in the project so the Worker can make Sheets requests.</p>
+<p><b>IAM &amp; Admin → <a href="https://console.cloud.google.com/iam-admin/serviceaccounts">Service Accounts</a> → wealth-tracker-reader</b><br>Copy its email for sharing. The <b>Keys</b> tab is where the JSON key for <code>GOOGLE_SERVICE_ACCOUNT</code> was created. No project role is needed.</p>
+</article>
+<article class="c">
+<h2>04 &nbsp; <a href="https://sheets.google.com/">Sheets</a> and <a href="https://script.google.com/home">Apps Script</a> · Portfolio</h2>
+<p><b>Tracker spreadsheet → Share → People with access</b><br>Grant the reader’s service account email <b>Viewer</b> access here. Keep general access Restricted. Copy the file ID from the sheet URL for <code>SPREADSHEET_ID</code>.</p>
+<p><b>Spreadsheet → Holdings, Balances and Current</b><br>Edit dated units and cash in the first two tabs. Check the calculated rows in Current against the dashboard.</p>
+<p><b>Apps Script → tracker project → Editor → Valuation.gs</b><br>Run the functions on page 2. Check <b>Executions</b> for failures and <b>Triggers</b> for any schedule. Apps Script remembers the workbook in the user property <code>trackerSpreadsheetId</code>.</p>
+</article>
+</div>
+<aside><b>Replacing a credential?</b> &nbsp; A Google OAuth client secret goes to Zero Trust. A service account JSON key goes to the Worker. Test the replacement before revoking the old credential. Keep both out of Git.</aside>
+<footer>Configuration map &nbsp; / &nbsp; Console links require sign-in <span>Private values omitted</span></footer>
+</section></html>

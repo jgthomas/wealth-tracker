@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPair, exportJWK, exportPKCS8, SignJWT } from "jose";
+import worker from "./index.mjs";
+
+test("Access protects every route and only the Current range is read", async (t) => {
+  const { publicKey, privateKey } = await generateKeyPair("RS256", {
+    extractable: true,
+  });
+  const signingKey = {
+    ...(await exportJWK(publicKey)),
+    kid: "local-test",
+    alg: "RS256",
+  };
+  const env = {
+    ACCESS_TEAM_DOMAIN: "test.cloudflareaccess.com",
+    ACCESS_AUD: "test-portfolio",
+    ALLOWED_EMAILS: "reader@example.org",
+    SPREADSHEET_ID: "fixture",
+    GOOGLE_SERVICE_ACCOUNT: JSON.stringify({
+      private_key: await exportPKCS8(privateKey),
+      private_key_id: "test-key",
+      client_email: "test@example.org",
+    }),
+    ASSETS: { fetch: () => new Response("dashboard") },
+  };
+  const issuer = "https://" + env.ACCESS_TEAM_DOMAIN;
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const target = new URL(url);
+    if (target.href === issuer + "/cdn-cgi/access/certs")
+      return Response.json({ keys: [signingKey] });
+    assert.equal(options.redirect, "manual");
+    calls.push(target.origin + target.pathname);
+    if (target.origin === "https://oauth2.googleapis.com")
+      return Response.json({ access_token: "fixture", expires_in: 3600 });
+    return Response.json({ values: [["test"]] });
+  });
+  function token(overrides = {}) {
+    return new SignJWT({
+      email: env.ALLOWED_EMAILS,
+      sub: "user",
+      type: "app",
+      iss: issuer,
+      aud: env.ACCESS_AUD,
+      exp: Math.floor(Date.now() / 1000) + 120,
+      ...overrides,
+    })
+      .setProtectedHeader({ alg: "RS256", kid: signingKey.kid })
+      .sign(privateKey);
+  }
+  function request(path, jwt, settings = env) {
+    const headers = jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {};
+    return worker.fetch(
+      new Request("https://example.org" + path, { headers }),
+      settings,
+    );
+  }
+  const credentials = [
+    undefined,
+    "invalid",
+    await token({ email: "other@example.org" }),
+    await token({ aud: "different-app" }),
+    await token({ exp: 1 }),
+    await token({ iss: "https://other.cloudflareaccess.com" }),
+    await token({ type: "org" }),
+  ];
+  for (const jwt of credentials) {
+    for (const path of ["/", "/assets/index.js", "/api/portfolio"]) {
+      const response = await request(path, jwt);
+      assert.equal(response.status, 403);
+      assert.match(response.headers.get("cache-control"), /no-store/);
+    }
+  }
+  const approved = await token();
+  assert.equal((await request("/", approved, {})).status, 403);
+  assert.equal(await (await request("/", approved)).text(), "dashboard");
+  assert.equal((await request("/sample.csv", approved)).status, 404);
+  assert.deepEqual(calls, []);
+  const response = await request("/api/portfolio?range=Accounts", approved);
+  assert.deepEqual(await response.json(), [["test"]]);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.deepEqual(calls, [
+    "https://oauth2.googleapis.com/token",
+    "https://sheets.googleapis.com/v4/spreadsheets/fixture/values/Current!A:R",
+  ]);
+});

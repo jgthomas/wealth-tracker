@@ -1,0 +1,38 @@
+# Private dashboard on workers.dev
+
+[View the architecture diagram and configuration guide](./architecture.html) (open locally in a browser). [Page 3](./architecture.html#settings) maps each setting to its admin console.
+
+Everyone admitted can read the entire family portfolio. Tabs only filter the display. Start with your own Google address. Keep the existing Apps Script deployment owner-only.
+
+## Set up the gate first
+
+1. [Create a Cloudflare account](https://dash.cloudflare.com/sign-up), select Workers Free and register a workers.dev subdomain in Workers & Pages. Set up Zero Trust Free and choose a team name.
+2. From the project root run `npx wrangler login` and approve in your browser. Run `npm run deploy:cf`. The initial Worker denies requests without Access configuration. The address will be `https://wealth-tracker.<subdomain>.workers.dev`.
+3. In Workers & Pages open wealth-tracker → Domains. Under the production URL, [enable Cloudflare Access](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/). Choose All traffic and the personal policy described below. Create that policy first if needed.
+4. [Add Google as a Zero Trust identity provider](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/google/). Create a Google OAuth web client with origin `https://<team>.cloudflareaccess.com` and redirect URI `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`. If the consent screen is in testing, add each approved Google account as a test user. Enter the client ID and secret in Cloudflare's Google provider settings and test the login.
+5. Edit the generated application in Zero Trust → Access → Applications. Select only Google as the login method. Disable one-time PIN for this application. Replace default policies with one [Allow policy](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/) using **Include → Emails** for exact addresses and **Require → Login Methods → Google**. Remove bypass rules and other grants. Choose a short session duration on shared devices. Copy the application's audience (AUD) tag.
+
+The policy enforces Google login. The Worker checks the signed Access token, issuer, audience, expiry and email on every request. Store each value privately using the prompts below.
+
+```sh
+npx wrangler secret put ACCESS_TEAM_DOMAIN
+npx wrangler secret put ACCESS_AUD
+npx wrangler secret put ALLOWED_EMAILS
+```
+
+Use the team hostname without https or a trailing slash, then the AUD tag, then comma-separated email addresses matching the policy. Test in a private window before connecting Sheets. Signed-out visitors should see Access, an unlisted Google account should be refused, and an approved login should load the dashboard with a data error until Sheets is configured.
+
+## Connect the private spreadsheet
+
+Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:R. Keep link sharing restricted.
+
+Download a service account JSON key outside the repository. This is separate from the Google login OAuth client. Never paste keys into chat or bundle them into frontend code. Use the spreadsheet ID between /d/ and /edit in the sheet URL.
+
+```sh
+npx wrangler secret put SPREADSHEET_ID
+npx wrangler secret put GOOGLE_SERVICE_ACCOUNT < /private/path/key.json
+```
+
+Check the approved account against Current. In a separate private window verify that / and /api/portfolio both require login. To revoke a user, update both lists and revoke their Access session. Close open tabs on shared devices since already displayed information can remain visible until the next request.
+
+Reload reads the saved sheet. Run price updates through Apps Script. Future frontend releases use `npm run deploy:cf`. Run `node --test worker/access.test.mjs` for simulated authentication tests. Local Wrangler requests without an Access token should return 403.

@@ -378,7 +378,12 @@ function groupedRows(list, byAccount) {
     .join("");
 }
 
-const hosted = Boolean(window.google?.script?.run);
+const cloudflare = import.meta.env.MODE === "cloudflare";
+const hosted = cloudflare || Boolean(window.google?.script?.run);
+if (cloudflare) {
+  $("#import").remove();
+  $("#refresh").lastChild.textContent = "Reload";
+}
 if (hosted) {
   $("#sample").textContent = "Use Google Sheets";
   $("#source").textContent = "Google Sheets";
@@ -393,6 +398,18 @@ async function load(next, refresh = false) {
     let text;
     if (file) {
       text = await file.text();
+    } else if (cloudflare) {
+      const response = await fetch("/api/portfolio", {
+        cache: "no-store",
+        redirect: "manual",
+      });
+      if ([401, 403].includes(response.status) || response.type === "opaqueredirect") {
+        allRows = [];
+        document.body.replaceChildren("Access expired or denied. Reload the page to sign in again.");
+        return;
+      }
+      if (!response.ok) throw Error("Unable to load the Current sheet.");
+      text = Papa.unparse(await response.json());
     } else if (hosted) {
       const view = await new Promise((resolve, reject) => {
         const runner = window.google.script.run
@@ -413,7 +430,7 @@ async function load(next, refresh = false) {
         ? "Google Sheets"
         : "Sample data";
     $("#refresh").title =
-      hosted && !file
+      hosted && !cloudflare && !file
         ? "Refresh ETF closes for all portfolios"
         : "Reload data for all portfolios";
     $("#updated").innerHTML =
@@ -421,10 +438,11 @@ async function load(next, refresh = false) {
       new Date().toLocaleTimeString("en-GB");
     render();
   } catch (error) {
+    if (!allRows.length) $("#updated").textContent = "Unavailable";
     $("#error").textContent = "Refresh failed. " + error.message;
     $("#error").hidden = false;
   } finally {
-    $("#refresh").disabled = false;
+    if ($("#refresh")) $("#refresh").disabled = false;
   }
 }
 
@@ -443,7 +461,7 @@ $("#privacy").onclick = () => {
   render();
 };
 
-$("#import").onclick = () => $("dialog").showModal();
+if (!cloudflare) $("#import").onclick = () => $("dialog").showModal();
 $("#close").onclick = () => $("dialog").close();
 $("#sample").onclick = () => {
   $("dialog").close();
