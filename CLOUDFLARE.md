@@ -24,7 +24,7 @@ Use the team hostname without https or a trailing slash, then the AUD tag, then 
 
 ## Connect the private spreadsheet
 
-Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:R. Keep link sharing restricted.
+Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:V. Keep link sharing restricted.
 
 Download a service account JSON key outside the repository. This is separate from the Google login OAuth client. Never paste keys into chat or bundle them into frontend code. Use the spreadsheet ID between /d/ and /edit in the sheet URL.
 

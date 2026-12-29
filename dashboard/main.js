@@ -1,3 +1,5 @@
+import { annualFees, feeSavings } from "./fees.mjs";
+import { parseCurrent, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
 import Papa from "papaparse";
 import {
@@ -78,98 +80,7 @@ let rows = [],
   source = null,
   hidden = false;
 const money = (amount) => (hidden ? "••••••" : currency.format(amount));
-const sum = (items) => items.reduce((total, item) => total + item.value, 0);
-const percent = (value, total = sum(rows)) =>
-  total ? (100 * value) / total : 0;
-const pct = (value) => percent(value).toFixed(1) + "%";
-
-function number(text) {
-  const plain = text.replace(/[£,\s]/g, "");
-  if (!/^\d+(\.\d+)?$/.test(plain) || !Number.isFinite(+plain))
-    throw Error(
-      "Missing or invalid units, price or valuation. Check the Current sheet.",
-    );
-  return +plain;
-}
-
-function parse(text) {
-  const csv = Papa.parse(text, { delimiter: ",", skipEmptyLines: "greedy" });
-  const header = csv.data.findIndex(
-    (line) =>
-      line.slice(0, 9).join("|") ===
-      "Provider|Account|Portfolio|Investment|Units|Price date|Unit price|Value|Status",
-  );
-  if (csv.errors.length || header < 0 || header === csv.data.length - 1)
-    throw Error("Select a CSV exported from the Current sheet.");
-  const columns = csv.data[header];
-  return csv.data.slice(header + 1).map((line) => {
-    const [
-      provider,
-      type,
-      portfolio,
-      symbol,
-      units,
-      date,
-      price,
-      value,
-      status,
-    ] = line;
-    if (!provider || !type || !symbol || !date || line.length < 9)
-      throw Error("Incomplete holding in CSV.");
-    const uk = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    const iso = uk
-      ? [uk[3], uk[2].padStart(2, "0"), uk[1].padStart(2, "0")].join("-")
-      : date;
-    if (
-      !/^\d{4}-\d\d-\d\d$/.test(iso) ||
-      !Number.isFinite(Date.parse(iso)) ||
-      !new Date(iso).toISOString().startsWith(iso)
-    )
-      throw Error("Expected price dates in YYYY-MM-DD or DD/MM/YYYY format.");
-    const manual = status === "Manual balance";
-    if (manual && !["Cash", "Pending tax relief"].includes(symbol))
-      throw Error("Unknown balance type in Current.");
-    const field = (name) => line[columns.indexOf(name)]?.trim() || "";
-    return {
-      owner: field("Owner") || "Unassigned",
-      theme: field("Theme"),
-      order: Number(field("Display order") || Infinity),
-      wrapper: field("Wrapper"),
-      platformColour: field("Platform colour"),
-      showPortfolio: field("Show portfolio name").toLowerCase() !== "false",
-      displayName: field("Display name") || symbol,
-      fundColour: field("Fund colour"),
-      accountId: field("Account ID"),
-      provider,
-      type,
-      portfolio,
-      symbol,
-      manual,
-      units: manual ? null : number(units),
-      date: iso,
-      price: manual ? null : number(price),
-      value: number(value),
-      status,
-    };
-  });
-}
-
-function groups(key, items = rows) {
-  const map = new Map();
-  for (const row of items) {
-    const name =
-      key === "account"
-        ? row.accountId || JSON.stringify([row.provider, row.type])
-        : row[key];
-    if (!map.has(name)) map.set(name, []);
-    map.get(name).push(row);
-  }
-  return Array.from(map, ([name, items]) => ({
-    name,
-    items,
-    value: sum(items),
-  })).sort((a, b) => b.value - a.value);
-}
+const pct = (value) => percent(value, sum(rows)).toFixed(1) + "%";
 
 function drawAllocation(chart, investments) {
   const key = chart.dataset.group;
@@ -206,24 +117,7 @@ function drawAllocation(chart, investments) {
 }
 
 function drawAccountSplit() {
-  const pensions = { label: "Pension", colour: "#292933", value: 0 };
-  const isas = {
-    label: "ISA",
-    colour: "#f5ce36",
-    value: 0,
-  };
-  const other = { label: "Other", colour: "#899aa8", value: 0 };
-  for (const row of rows) {
-    const wrapper = row.wrapper || row.type;
-    if (["Pension", "SIPP", "Workplace pension"].includes(wrapper)) {
-      pensions.value += row.value;
-    } else if (/\bISA$/i.test(wrapper.trim())) {
-      isas.value += row.value;
-    } else {
-      other.value += row.value;
-    }
-  }
-  const parts = other.value ? [pensions, other, isas] : [pensions, isas];
+  const parts = accountSplit(rows);
   const section = $("#wrappers");
   const total = sum(parts);
   section.querySelector(".split-labels").innerHTML = parts
@@ -279,18 +173,109 @@ function holdings(items, byAccount) {
     .join("");
 }
 
+function localSavings(complete) {
+  // Compare against funds held on the same platform across all owners in this CSV.
+  if (hosted || !complete) return "";
+  const [largest, ...others] = feeSavings(rows, allRows);
+  if (!largest)
+    return '<p class="savings-clear">✓ Looking good! No same-platform switch among the funds in this CSV cuts fees by 0.10 percentage points or more.</p>';
+  const weighted = rate => (100 * rate).toFixed(3) + "%";
+  const comparison = ({ provider, from, to, saving, projectedRate }, expandable = false) => {
+    const name = escape(provider);
+    const label = expandable
+      ? `<button type="button" aria-expanded="false" aria-controls="other-savings">
+          <i data-lucide="chevron-down"></i>${name}</button>`
+      : name;
+    return `<tr class="${expandable ? "fee-row" : "switch-row"}">
+      <th scope="row">${label}</th><td>${escape(from)} → ${escape(to)}</td>
+      <td><span>New weighted fee</span>${weighted(projectedRate)}</td>
+      <td><span>Saving</span><b>${money(saving)}/yr</b></td></tr>`;
+  };
+  return `<div class="savings-label"><b>Potential savings</b></div>
+    <table id="savings" aria-label="Potential annual savings">
+      <thead><tr><th>Platform</th><th>Fund switch</th><th>New weighted fee</th><th>Saving</th></tr></thead>
+      <tbody>${comparison(largest, others.length > 0)}</tbody>
+      <tbody id="other-savings" hidden>
+        ${others.map(item => comparison(item)).join("")}
+        <tr><td colspan="4">Each switch is independent. Switching costs excluded.</td></tr>
+      </tbody>
+    </table>`;
+}
+
+function renderFees() {
+  const { items, complete, invested, gross, offset, net } = annualFees(rows);
+  const box = $("#fees");
+  if (!items.length) {
+    box.textContent = "No investments to charge.";
+    return;
+  }
+  const rate = (cost, value, digits = 3) =>
+    (100 * cost / value).toFixed(digits).replace(/(\.\d{2})0$/, "$1") + "%";
+  const metric = (title, value) => `<div>${title}<b>${value}</b></div>`;
+  const metrics = complete
+    ? `<div class="fee-metrics">
+        ${metric("Annual cost", money(net))}
+        ${metric("Monthly equivalent", money(net / 12))}
+        ${metric("Weighted fee", percent(net, invested).toFixed(3) + "%")}
+       </div>`
+    : '<p>Fees are incomplete. Check the Fees tab and refresh Current. Totals are hidden until all rates are available.</p>';
+  const detail = items.map((item, index) => {
+    const { value, allIn, missing } = item;
+    const provider = escape(item.provider);
+    const fund = escape(item.displayName);
+    if (missing) return `<tr><th scope="row">${provider}</th><td>${fund}</td>
+        <td colspan="2">Rate missing</td></tr>`;
+    const line = (name, cost, showAnnual = false) =>
+      `<div><dt>${name}</dt>${showAnnual ? `<dd class="fee-annual">${money(cost)}</dd>` : ""}
+        <dd>${rate(cost, value)}</dd></div>`;
+    const parts = allIn
+      ? line("All-in charge", item.gross)
+      : line("Platform fee", item.platform, true) + line("Fund charge", item.fund, true);
+    const share = item.offset ? line("ProfitShare", -item.offset) : "";
+    return `<tr class="fee-row">
+        <th scope="row"><button type="button" aria-expanded="false" aria-controls="fee-${index}">
+          <i data-lucide="chevron-down"></i>${provider}</button></th>
+        <td>${fund}</td><td>${rate(item.net, value)}</td><td><b>${money(item.net)}</b></td>
+      </tr>
+      <tr id="fee-${index}" class="fee-detail" hidden><td colspan="4">
+        <dl>${parts}${share}${line("Effective fee", item.net)}</dl>
+      </td></tr>`;
+  }).join("");
+  const total = complete
+    ? `<tfoot><tr><th colspan="2" scope="row">Weighted fee</th>
+        <td>${percent(net, invested).toFixed(3)}%</td><td>${money(net)}</td></tr></tfoot>`
+    : "";
+  const summary = complete && offset
+    ? `<p>Gross fees <b>${money(gross)} (${percent(gross, invested).toFixed(3)}%)</b> less estimated ProfitShare <b>${money(offset)}</b>. ProfitShare is discretionary and may vary.</p>`
+    : "";
+  box.innerHTML = `${metrics}<table aria-label="Fees by platform and fund">
+    <thead><tr><th>Platform</th><th>Fund</th><th>Annual fee</th><th>Annual cost</th></tr></thead>
+    <tbody>${detail}</tbody>${total}</table>${localSavings(complete)}${summary}
+    <p>Based on invested value only. Cash and pending relief are excluded. Estimates do not change portfolio balances.</p>`;
+}
+
+$("#fees").addEventListener("click", (event) => {
+  const row = event.target.closest(".fee-row");
+  if (!row) return;
+  const button = row.querySelector("button");
+  const detail = document.getElementById(button.getAttribute("aria-controls"));
+  detail.hidden = !detail.hidden;
+  button.setAttribute("aria-expanded", String(!detail.hidden));
+});
+
 function render() {
   const people = new Map(allRows.map((row) => [row.owner, row]));
   const owners = [...people.keys()].sort(
     (a, b) => people.get(a).order - people.get(b).order || a.localeCompare(b),
   );
   if (!owners.includes(owner)) owner = "";
-  const portfolio = people.get(owner)?.theme || "family";
-  if (document.documentElement.dataset.portfolio !== portfolio) {
-    document.documentElement.dataset.portfolio = portfolio;
+  const theme = people.get(owner)?.theme || "family";
+  if (document.documentElement.dataset.portfolio !== theme) {
+    document.documentElement.dataset.portfolio = theme;
     drawWave();
   }
-  rows = owner ? allRows.filter((r) => r.owner === owner) : allRows;
+  const view = portfolio(allRows, owner);
+  rows = view.rows;
   const nav = $("nav");
   nav.replaceChildren();
   function addTab(label, person) {
@@ -306,24 +291,16 @@ function render() {
   }
   addTab("Family", "");
   for (const person of owners) addTab(person, person);
-  const accounts = groups("account");
-  const providers = groups("provider");
-  const funds = groups("symbol");
-  const investments = rows.filter((r) => !r.manual);
-  const count = new Set(investments.map((r) => r.symbol)).size;
-  const balances = groups(
-    "symbol",
-    rows.filter((r) => r.manual),
-  );
+  const { accounts, providers, funds, investments, count, balances } = view;
   $("#balances").hidden = !balances.length;
   $("#balances").textContent = balances.length
     ? [
-        "Invested " + money(sum(investments)),
+        "Invested " + money(view.invested),
         ...balances.map((b) => b.name + " " + money(b.value)),
       ].join("  ·  ")
     : "";
   $("h1").textContent = owner ? owner + "’s portfolio" : "Portfolio overview";
-  $("#total").textContent = money(sum(rows));
+  $("#total").textContent = money(view.total);
   $("#counts").textContent = [
     providers.length + (providers.length === 1 ? " Platform" : " Platforms"),
     accounts.length + (accounts.length === 1 ? " account" : " accounts"),
@@ -347,13 +324,14 @@ function render() {
       ? format(dates[0])
       : format(dates[0]) + " – " + format(dates.at(-1));
   $("#priceDates").textContent = range ? "Price dates · " + range : "";
+  renderFees();
   $("#accounts").innerHTML = groupedRows(accounts, true);
   $("#holdings").innerHTML = groupedRows(funds, false);
   icons();
 }
 
 function holdingTotal(items, value) {
-  const units = items.reduce((total, item) => total + item.units, 0);
+  const units = unitTotal(items);
   const quantity = hidden
     ? "••••"
     : units.toLocaleString("en-GB", { maximumFractionDigits: 12 });
@@ -422,7 +400,7 @@ async function load(next, refresh = false) {
     } else {
       text = await (await fetch("/sample.csv", { cache: "no-store" })).text();
     }
-    allRows = parse(text);
+    allRows = parseCurrent(text);
     source = next;
     $("#source").textContent = file
       ? "Local CSV"

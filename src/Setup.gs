@@ -23,6 +23,10 @@ function setupTracker() {
       sheet.setFrozenRows(1);
       range.setValues([headers]).setBackground('#16394a').setFontColor('white').setFontWeight('bold');
       if (name === 'Accounts') sheet.getRange('E2:I').setBackground('#e1f4ee');
+      if (name === 'Fees') {
+        sheet.getRange('C2:C').setNumberFormat('0.000%');
+        sheet.getRange('F2:F').setNumberFormat('0.000%');
+      }
       if (name === 'Holdings') {
         sheet.getRange('C2:C').setNumberFormat('yyyy-mm-dd');
         sheet.getRange('C2:D').setBackground('#e1f4ee');
@@ -42,6 +46,7 @@ function trackerHeaders_() {
   return {
     Accounts: ['Portfolio ID', 'Account ID', 'Provider', 'Account type', 'Portfolio name',
       'Owner', 'Wrapper', 'Platform colour', 'Show portfolio name'],
+    Fees: ['Type', 'Provider or instrument ID', 'Annual rate', 'Minimum GBP', 'Maximum GBP', 'Profit share', 'Basis'],
     Owners: ['Owner ID', 'Display name', 'Theme', 'Display order'],
     Instruments: ['Instrument ID', 'Fund name', 'ISIN', 'SEDOL', 'Ticker', 'Exchange',
       'Currency', 'Denomination', 'Source', 'Source ID', 'Basis', 'Display name',

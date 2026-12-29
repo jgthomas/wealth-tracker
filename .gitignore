@@ -29,3 +29,13 @@ src/Dashboard.html
 *credentials*.json
 *.pem
 *.key
+
+# Google OAuth client exports and service account keys, including duplicate downloads
+client_secret*.json
+*service_account*.json
+*serviceAccount*.json
+*serviceaccount*.json
+*firebase-adminsdk*.json
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*.json
+*.p12
+*.pfx

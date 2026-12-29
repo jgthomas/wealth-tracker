@@ -1,9 +1,9 @@
-Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status,Owner,Theme,Display order,Wrapper,Platform colour,Show portfolio name,Display name,Fund colour,Account ID
-Northstar,Stocks & Shares ISA,Core,EQ01,120,2025-06-16,95,11400,Current,Alex,blue,1,ISA,#108576,TRUE,Global Equity,#7952ac,A01
-Northstar,Stocks & Shares ISA,Core,FI02,80,2025-06-16,31.5,2520,Current,Alex,blue,1,ISA,#108576,TRUE,Global Bonds,#dc695b,A01
-Meridian,Workplace pension,,EQ01,250,2025-06-16,95,23750,Current,Alex,blue,1,Pension,#164f45,TRUE,Global Equity,#7952ac,A02
-Horizon,SIPP,,FI02,175,2025-06-16,31.5,5512.50,Current,Robin,racing-green,2,Pension,#56bea2,TRUE,Global Bonds,#dc695b,A03
-Horizon,SIPP,,Pending tax relief,,2025-06-16,,80,Manual balance,Robin,racing-green,2,Pension,#56bea2,TRUE,,,A03
-Horizon,SIPP,,EQ03,95,2025-06-16,52,4940,Current,Robin,racing-green,2,Pension,#56bea2,TRUE,Small Companies,#d99121,A03
-Northstar,Stocks & Shares ISA,Long term,EQ03,70,2025-06-16,52,3640,Current,Robin,racing-green,2,ISA,#108576,TRUE,Small Companies,#d99121,A04
-Northstar,Stocks & Shares ISA,Long term,Cash,,2025-06-16,,32,Manual balance,Robin,racing-green,2,ISA,#108576,TRUE,,,A04
+Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status,Owner,Theme,Display order,Wrapper,Platform colour,Show portfolio name,Display name,Fund colour,Account ID,Platform rate,Fund rate,All-in rate,Profit share
+Northstar,Stocks & Shares ISA,Core,EQ01,120,2025-06-16,95,11400,Current,Alex,blue,1,ISA,#108576,TRUE,Global Equity,#7952ac,A01,0%,0.16%,,0%
+Northstar,Stocks & Shares ISA,Core,EQ02,80,2025-06-16,31.5,2520,Current,Alex,blue,1,ISA,#108576,TRUE,World Index,#dc695b,A01,0%,0.21%,,0%
+Meridian,Workplace pension,,EQ01,250,2025-06-16,95,23750,Current,Alex,blue,1,Pension,#164f45,TRUE,Global Equity,#7952ac,A02,,,0.41%,0.09%
+Horizon,SIPP,,EQ02,175,2025-06-16,31.5,5512.50,Current,Robin,racing-green,2,Pension,#56bea2,TRUE,World Index,#dc695b,A03,0.20%,0.21%,,0%
+Horizon,SIPP,,Pending tax relief,,2025-06-16,,80,Manual balance,Robin,racing-green,2,Pension,#56bea2,TRUE,,,A03,,,,
+Horizon,SIPP,,EQ03,95,2025-06-16,52,4940,Current,Robin,racing-green,2,Pension,#56bea2,TRUE,Global All Cap,#d99121,A03,0.20%,0.36%,,0%
+Northstar,Stocks & Shares ISA,Long term,EQ03,70,2025-06-16,52,3640,Current,Robin,racing-green,2,ISA,#108576,TRUE,Global All Cap,#d99121,A04,0%,0.36%,,0%
+Northstar,Stocks & Shares ISA,Long term,Cash,,2025-06-16,,32,Manual balance,Robin,racing-green,2,ISA,#108576,TRUE,,,A04,,,,

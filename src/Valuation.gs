@@ -61,6 +61,7 @@ function updateTracker_(mode) {
     ensureBalances_(book, accounts);
     const view = valuationRows_(accounts, tableRows_(book, 'Holdings'), prices, today,
       tableRows_(book, 'Balances'), funds, owners);
+    appendFees_(view, book.getSheetByName('Fees') ? tableRows_(book, 'Fees') : []);
     const width = view[0].length;
     const sheet = book.getSheetByName('Prices');
     for (const i of changes) {
@@ -77,6 +78,7 @@ function updateTracker_(mode) {
     output.getRange('B1').setNumberFormat('£#,##0.00');
     output.getRange('G3:G').setNumberFormat('£0.0000##');
     output.getRange('H3:H').setNumberFormat('£#,##0.00');
+    output.getRange('S3:V').setNumberFormat('0.000000%');
     output.autoResizeColumns(1, width);
     console.log(book.getUrl() + '#gid=' + output.getSheetId());
     return view;
