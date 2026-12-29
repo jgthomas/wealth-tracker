@@ -8,7 +8,10 @@
     "status": "clasp status",
     "dev": "vite dashboard",
     "build": "vite build dashboard",
-    "lan": "npm run build && node lan.mjs"
+    "lan": "npm run build && node lan.mjs",
+    "build:gas": "node build-gas.mjs",
+    "prepush": "npm run build:gas",
+    "deploy": "npm run build:gas && node deploy.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",

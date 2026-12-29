@@ -20,3 +20,4 @@ snapshots/
 !dashboard/public/sample.csv
 dashboard/dist/
 price-check.json
+src/Dashboard.html

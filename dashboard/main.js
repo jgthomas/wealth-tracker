@@ -379,7 +379,11 @@ function groupedRows(list, byAccount) {
 }
 
 const hosted = Boolean(window.google?.script?.run);
-if (hosted) $("#sample").textContent = "Use Google Sheets";
+if (hosted) {
+  $("#sample").textContent = "Use Google Sheets";
+  $("#source").textContent = "Google Sheets";
+  $("#updated").textContent = "Loading…";
+}
 
 async function load(next, refresh = false) {
   $("#refresh").disabled = true;
