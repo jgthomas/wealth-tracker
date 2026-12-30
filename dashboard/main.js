@@ -1,6 +1,6 @@
 import { annualFees, feeSavings } from "./fees.mjs";
 import { refreshStatus } from "./freshness.mjs";
-import { parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
+import { cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
 import Papa from "papaparse";
 import {
@@ -88,24 +88,10 @@ function drawAllocation(chart, investments) {
   const items = key === "symbol" ? investments : rows;
   const parts = groups(key, items);
   const total = sum(items);
-  let start = 0;
-  const stops = [];
   const legend = parts
     .map(({ name, value, items }) => {
       const colour = categoryColour(key, name, items[0]);
       const share = percent(value, total);
-      const end = start + share;
-      if (end > start)
-        stops.push(
-          colour +
-            " " +
-            start +
-            "% " +
-            (end - Math.min(0.45, (end - start) / 4)) +
-            "%",
-          "var(--surface) 0 " + end + "%",
-        );
-      start = end;
       return `<div class="legend" style="--accent:${colour}"><i></i><span>${escape(key === "symbol" ? items[0].displayName : name)}</span><b>${money(value)}</b><small>${share.toFixed(1)}%</small></div>`;
     })
     .join("");
@@ -114,7 +100,31 @@ function drawAllocation(chart, investments) {
     type: parts.length === 1 ? "Account" : "Accounts",
     provider: parts.length === 1 ? "Platform" : "Platforms",
   }[key];
-  chart.innerHTML = `<div class="ring" style="background:${stops.length ? "conic-gradient(" + stops.join(",") + ")" : "var(--line)"}"><div><strong>${parts.length}</strong>${label}</div></div><div class="key">${legend}</div>`;
+  chart.innerHTML = allocationRing(parts, label, part =>
+    categoryColour(key, part.name, part.items[0])) + `<div class="key">${legend}</div>`;
+}
+
+function allocationRing(parts, label, colourFor) {
+  const total = sum(parts);
+  let start = 0;
+  const stops = [];
+  for (const part of parts) {
+    const colour = colourFor(part);
+    const share = percent(part.value, total);
+    const end = start + share;
+    if (end > start)
+      stops.push(
+        colour +
+        " " +
+        start +
+        "% " +
+        (end - Math.min(0.45, (end - start) / 4)) +
+        "%",
+        "var(--surface) 0 " + end + "%",
+      );
+    start = end;
+  }
+  return `<div class="ring" style="background:${stops.length ? "conic-gradient(" + stops.join(",") + ")" : "var(--line)"}"><div><strong>${parts.length}</strong>${label}</div></div>`;
 }
 
 function drawAccountSplit() {
@@ -264,7 +274,88 @@ $("#fees").addEventListener("click", (event) => {
   button.setAttribute("aria-expanded", String(!detail.hidden));
 });
 
+const formatDate = (d) =>
+    new Date(d).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+
+const ownerNav = $("nav");
+let cash = [];
+let monthlyExpenses = null;
+let showingCash = false;
+const sections = document.createElement("nav");
+const cashPanel = document.createElement("div");
+sections.id = "sections";
+sections.setAttribute("aria-label", "Sections");
+sections.innerHTML = '<button>Investments</button><button>Cash</button>';
+sections.firstChild.onclick = () => { showingCash = false; render(); };
+sections.lastChild.onclick = () => { showingCash = true; render(); };
+cashPanel.id = "cash-panel";
+cashPanel.hidden = true;
+$("main").append(cashPanel);
+
+function coverageSummary(total) {
+  const coverage = cashCoverage(total, monthlyExpenses);
+  if (!coverage) return "";
+  const months = n => hidden ? "•••" : n + (n === 1 ? " month" : " months");
+  return `<section><h2>Emergency coverage</h2><div class="coverage">
+    <div>Monthly expenses<b>${money(monthlyExpenses)}</b></div>
+    <div>All expenses<b>${months(coverage.full)}</b></div>
+    <div>My half<b>${months(coverage.half)}</b></div>
+  </div></section>`;
+}
+
+function renderCash() {
+  const tracked = cashForOwner(cash, owner);
+  $("h1").textContent = owner ? owner + "’s cash" : "Cash overview";
+  $("#overview").hidden = !tracked.length;
+  const status = $("#price-refresh");
+  status.hidden = !tracked.length;
+  status.classList.remove("overdue");
+  const latest = tracked.map(item => item.date).sort().at(-1);
+  status.textContent = latest ? "Cash last updated " + formatDate(latest) : "";
+  if (!tracked.length) {
+    cashPanel.innerHTML = `<div class="cash-placeholder"><span aria-hidden="true">£</span>Cash not tracked</div>`;
+    icons();
+    return;
+  }
+  const accounts = tracked.filter(item => item.value > 0);
+  const total = sum(accounts);
+  const colour = item => categoryColour("provider", item.accountId, item);
+  $("#balances").hidden = true;
+  $("#total").textContent = money(total);
+  $("#counts").textContent = accounts.length + (accounts.length === 1 ? " account" : " accounts");
+  if (!accounts.length) {
+    cashPanel.innerHTML = "<section><h2>Account balances</h2>All cash balances are zero.</section>" + coverageSummary(total);
+    icons();
+    return;
+  }
+  const ring = allocationRing(accounts, accounts.length === 1 ? "Account" : "Accounts", colour);
+  cashPanel.innerHTML = `<section><h2>Account balances</h2><div class="cash-layout">${ring}
+    <table><thead><tr><th>Account</th><th>Allocation</th><th>Balance</th></tr></thead>
+    <tbody>${accounts.map(item => `<tr><th scope="row"><i style="background:${colour(item)}"></i>${escape(item.name)}
+      <small>${formatDate(item.date)}</small></th>
+      <td>${percent(item.value, total).toFixed(1)}%</td><td>${money(item.value)}</td></tr>`).join("")}</tbody>
+    </table></div></section>` + coverageSummary(total);
+  icons();
+}
+
 function render() {
+  if (cash.length && !sections.isConnected) {
+    ownerNav.before(sections);
+    $("main").prepend(ownerNav);
+  } else if (!cash.length && sections.isConnected) {
+    sections.replaceWith(ownerNav);
+  }
+  sections.firstChild.setAttribute("aria-pressed", !showingCash);
+  sections.lastChild.setAttribute("aria-pressed", showingCash);
+  $("main").classList.toggle("cash-view", showingCash);
+  cashPanel.hidden = !showingCash;
+  $("#total-label").textContent = showingCash ? "Total cash balance" : "Total portfolio value";
+  showRefreshStatus();
   const people = new Map(allRows.map((row) => [row.owner, row]));
   const owners = [...people.keys()].sort(
     (a, b) => people.get(a).order - people.get(b).order || a.localeCompare(b),
@@ -275,9 +366,7 @@ function render() {
     document.documentElement.dataset.portfolio = theme;
     drawWave();
   }
-  const view = portfolio(allRows, owner);
-  rows = view.rows;
-  const nav = $("nav");
+  const nav = ownerNav;
   nav.replaceChildren();
   function addTab(label, person) {
     const button = document.createElement("button");
@@ -286,12 +375,16 @@ function render() {
     button.onclick = () => {
       owner = person;
       render();
-      $("nav [aria-pressed=true]").focus({ preventScroll: true });
+      nav.querySelector("[aria-pressed=true]").focus({ preventScroll: true });
     };
     nav.append(button);
   }
   addTab("Family", "");
   for (const person of owners) addTab(person, person);
+  if (showingCash) return renderCash();
+  $("#overview").hidden = false;
+  const view = portfolio(allRows, owner);
+  rows = view.rows;
   const { accounts, providers, funds, investments, count, balances } = view;
   $("#balances").hidden = !balances.length;
   $("#balances").textContent = balances.length
@@ -312,18 +405,11 @@ function render() {
     .forEach((chart) => drawAllocation(chart, investments));
   drawAccountSplit();
   const dates = investments.map((r) => r.date).sort();
-  const format = (d) =>
-    new Date(d).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    });
   const range = !dates.length
     ? ""
     : dates[0] === dates.at(-1)
-      ? format(dates[0])
-      : format(dates[0]) + " – " + format(dates.at(-1));
+      ? formatDate(dates[0])
+      : formatDate(dates[0]) + " – " + formatDate(dates.at(-1));
   $("#priceDates").textContent = range ? "Price dates · " + range : "";
   renderFees();
   $("#accounts").innerHTML = groupedRows(accounts, true);
@@ -368,7 +454,7 @@ if (cloudflare) {
 let lastRefresh;
 function showRefreshStatus() {
   const label = $("#price-refresh");
-  if (!label || !lastRefresh) return;
+  if (showingCash || !label || !lastRefresh) return;
   const { last, overdue } = refreshStatus(lastRefresh);
   const warning = overdue.length ? " · " + overdue.join(" and ") + " refresh overdue" : "";
   label.hidden = !last && !overdue.length && !cloudflare;
@@ -402,8 +488,10 @@ async function load(next) {
     }
     const snapshot = parseSnapshot(text);
     allRows = snapshot.rows;
+    cash = snapshot.cash;
+    monthlyExpenses = snapshot.monthlyExpenses;
+    if (!cash.length) showingCash = false;
     lastRefresh = snapshot.refresh;
-    showRefreshStatus();
     source = next;
     $("#source").textContent = file
       ? "Local CSV"

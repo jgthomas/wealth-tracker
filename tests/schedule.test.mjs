@@ -91,3 +91,57 @@ test("install is repeatable, preserves unrelated triggers and rejects conflictin
   triggers.push({getHandlerFunction:()=> "refreshTracker"});
   assert.throws(()=>s.installPriceSchedule(),/existing refresh triggers/);
 });
+
+test("one edit trigger routes linked workbook changes without fetching prices", () => {
+  const s = appsScript();
+  const triggers = [];
+  const calls = [];
+  const book = {getId: () => "linked", getSheetByName: () => ({getRange: () => ({setNote(){}})})};
+  s.trackerBook_ = () => book;
+  s.LockService = {getUserLock: () => ({waitLock(){}, releaseLock(){}})};
+  s.updateCash_ = editing => calls.push(editing);
+  s.ScriptApp = {
+    EventType: {ON_EDIT:"edit"},
+    getProjectTriggers: () => triggers,
+    newTrigger(name) {
+      return {
+        getHandlerFunction: () => name, getTriggerSourceId: book.getId, getEventType: () => "edit",
+        forSpreadsheet(target) { assert.equal(target, book); return this; },
+        onEdit() { return this; }, create() { triggers.push(this); },
+      };
+    },
+  };
+  s.updateTracker_ = mode => calls.push(mode);
+  s.installCashEditTrigger();
+  s.installTrackerEditTrigger();
+  assert.equal(triggers.length, 1);
+  assert.equal(triggers[0].getHandlerFunction(), "trackerEdited");
+  triggers[0].getHandlerFunction = () => "cashEdited";
+  s.installTrackerEditTrigger();
+  assert.equal(triggers.length, 1);
+  const edit = (name, row, col, values = [], source = book) => s.cashEdited({source, range:{
+    getSheet: () => ({getName: () => name, getRange: () => ({getValues: () => values})}),
+    getLastColumn: () => col, getRow: () => row, getLastRow: () => row + Math.max(0, values.length - 1), getColumn: () => col,
+  }});
+  edit("Cash", 1, 4);
+  edit("Cash", 2, 7);
+  edit("Cash", 2, 5, [], {getId: () => "other"});
+  edit("Cash", 5, 1);
+  edit("Cash", 3, 8);
+  edit("Cash", 2, 8);
+  edit("Current", 3, 1);
+  edit("Prices", 3, 1);
+  edit("Fees", 2, 8);
+  edit("Holdings", 3, 4, [["A","EQ","2024-02-29",0]]);
+  edit("Balances", 2, 3, [["A","2024-02-29","",0]]);
+  edit("Fees", 2, 1, [["Fund","EQ",0,"","","",""],["Platform","P",0,0,"",0,"Separate"]]);
+  edit("Holdings", 3, 1, [["","","",""]]);
+  assert.deepEqual(calls, [false, false, false, true, true, "stored", "stored", "stored", "stored"]);
+  const notices = [];
+  book.toast = message => notices.push(message);
+  edit("Holdings", 2, 1, [["A","EQ","2024-02-29",""]]);
+  edit("Balances", 3, 1, [["A","",100,""]]);
+  edit("Fees", 4, 1, [["Platform","P",0,0,"","","Separate"]]);
+  assert.equal(notices.length, 3);
+  assert.equal(calls.length, 9);
+});

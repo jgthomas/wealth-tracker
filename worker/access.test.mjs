@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, exportJWK, exportPKCS8, SignJWT } from "jose";
+import Papa from "papaparse";
+import { parseSnapshot, cashForOwner, cashCoverage, sum } from "../dashboard/portfolio.mjs";
 import worker from "./index.mjs";
 
 test("Access protects every route and only the Current range is read", async (t) => {
@@ -26,6 +28,16 @@ test("Access protects every route and only the Current range is read", async (t)
   };
   const issuer = "https://" + env.ACCESS_TEAM_DOMAIN;
   const calls = [];
+  // Sheets omits trailing empty cells and returns unformatted amounts as numbers.
+  const values = [
+    [...Array(22).fill(""), "Base expenses GBP/month", 100],
+    ["Provider","Account","Portfolio","Investment","Units","Price date","Unit price","Value","Status",
+      "Owner","Theme","Display order", ...Array(10).fill(""),
+      "Cash ID","Cash account","Cash owner","Effective date","Balance GBP","Cash colour"],
+    ["Example","ISA","","EQ",2,"2026-01-01",5,10,"Current","Alex","blue",1,
+      ...Array(10).fill(""), "C1","Savings","Alex","2026-01-02",150,"#12877e"],
+    [...Array(22).fill(""), "C2","Shared","Family","2026-01-03",50],
+  ];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const target = new URL(url);
     if (target.href === issuer + "/cdn-cgi/access/certs")
@@ -34,7 +46,9 @@ test("Access protects every route and only the Current range is read", async (t)
     calls.push(target.origin + target.pathname);
     if (target.origin === "https://oauth2.googleapis.com")
       return Response.json({ access_token: "fixture", expires_in: 3600 });
-    return Response.json({ values: [["test"]] });
+    assert.equal(target.searchParams.get("valueRenderOption"), "UNFORMATTED_VALUE");
+    assert.equal(target.searchParams.get("dateTimeRenderOption"), "FORMATTED_STRING");
+    return Response.json({ values });
   });
   function token(overrides = {}) {
     return new SignJWT({
@@ -78,10 +92,15 @@ test("Access protects every route and only the Current range is read", async (t)
   assert.equal((await request("/sample.csv", approved)).status, 404);
   assert.deepEqual(calls, []);
   const response = await request("/api/portfolio?range=Accounts", approved);
-  assert.deepEqual(await response.json(), [["test"]]);
+  const data = await response.json();
+  assert.deepEqual(data, values);
+  const {rows, cash, monthlyExpenses} = parseSnapshot(Papa.unparse(data));
+  assert.equal(sum(rows), 10);
+  assert.equal(sum(cash), 200);
+  assert.deepEqual(cashCoverage(sum(cashForOwner(cash, "Alex")), monthlyExpenses), {full:1, half:3});
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.deepEqual(calls, [
     "https://oauth2.googleapis.com/token",
-    "https://sheets.googleapis.com/v4/spreadsheets/fixture/values/Current!A:V",
+    "https://sheets.googleapis.com/v4/spreadsheets/fixture/values/Current!A:AB",
   ]);
 });

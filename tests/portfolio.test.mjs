@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Papa from "papaparse";
 import { appsScript } from "./apps-script.mjs";
-import { parseCurrent, portfolio, accountSplit, groups, sum, unitTotal, percent } from "../dashboard/portfolio.mjs";
+import { cashForOwner, cashCoverage, parseSnapshot, parseCurrent, portfolio, accountSplit, groups, sum, unitTotal, percent } from "../dashboard/portfolio.mjs";
 import { annualFees } from "../dashboard/fees.mjs";
 
 const script = appsScript();
@@ -138,4 +138,67 @@ test("only explicitly forward-priced instruments can use a confirmed tomorrow bi
   for (const quote of [price("X",next,50,"FORWARD_DATED"),price("Y",next,50),
     price("Y","2024-03-02",50,"FORWARD_DATED")])
     assert.throws(() => current({prices:[quote]}), /Invalid price/);
+});
+
+test("cash accounts stay separate from investment cash in a single Current export", () => {
+  const header = "Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status,Owner,Account ID";
+  const residual = "Example,ISA,,Cash,,2026-12-01,,12,Manual balance,Alex,A";
+  const legacy = parseSnapshot([header, residual].join("\n"));
+  assert.deepEqual(legacy.cash, []);
+  const combined = [header + ",Asset category", residual + ",Investment",
+    ",Savings,,,,2026-12-01,,50,Manual balance,Alex,B,Cash",
+    ",Savings,,,,02/12/2026,,150,Manual balance,,C,Cash"];
+  const { rows, cash } = parseSnapshot(combined.join("\n"));
+  assert.deepEqual(rows, legacy.rows);
+  assert.equal(sum(rows), 12);
+  assert.equal(sum(cash), 200);
+  assert.deepEqual(cash.map(r => [r.accountId, r.owner, r.date]), [
+    ["C", "Family", "2026-12-02"], ["B", "Alex", "2026-12-01"],
+  ]);
+  assert.throws(() => parseSnapshot([...combined, combined[2]].join("\n")), /duplicate cash/);
+});
+
+test("Current W:AB exports latest cash independently of investment rows", () => {
+  const entries = [
+    ["C1", "Bank", "", today, 0, ""],
+    ["C1", "Bank", "", prior, 200, ""],
+    ["C2", "Savings", "Alex", prior, 1250, "#12877e"],
+    ["C2", "Savings", "Alex", next, 1500, ""],
+    ["C3", "Other", "", "", "", ""],
+  ];
+  const cash = script.latestCash_(entries, today);
+  assert.equal(cash.length, 2);
+  const header = "Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status".split(",");
+  const wide = (left, right) => [...left, ...Array(22 - left.length).fill(""), ...right];
+  const csv = Papa.unparse([
+    wide(header, ["Cash ID","Cash account","Cash owner","Effective date","Balance GBP","Cash colour"]),
+    wide(["Example","ISA","","EQ01",2,today,5,10,"Current"], cash[0]),
+    wide([], cash[1].map(v => v === 1250 ? "£1,250.00" : v)),
+  ]);
+  const snapshot = parseSnapshot(csv);
+  assert.equal(sum(snapshot.rows), 10);
+  assert.deepEqual(snapshot.cash.map(r => [r.owner, r.value]), [["Alex",1250],["Family",0]]);
+  assert.throws(() => script.latestCash_([...entries, entries[0]], today), /duplicates/);
+  assert.throws(() => script.latestCash_([["C1","Bank","",today,-1,""]], today), /non-negative/);
+});
+
+test("cash coverage uses complete months at each spending level and optional Current metadata", () => {
+  const csv = "Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status\nExample,ISA,,EQ,1,2026-01-01,5,5,Current";
+  assert.equal(parseSnapshot(csv).monthlyExpenses, null);
+  const summary = [...Array(22).fill(""), "Base expenses GBP/month", "£2,600.00"];
+  const {monthlyExpenses} = parseSnapshot(Papa.unparse([summary]) + "\n" + csv);
+  assert.equal(monthlyExpenses, 2600);
+  assert.deepEqual(cashCoverage(45000, monthlyExpenses), {full:17, half:34});
+  assert.deepEqual(cashCoverage(3900, monthlyExpenses), {full:1, half:3});
+  assert.deepEqual(cashCoverage(0.30, 0.10), {full:3, half:6});
+  assert.deepEqual(cashCoverage(0, 100), {full:0, half:0});
+  for (const missing of [null, 0, -1, undefined]) assert.equal(cashCoverage(10, missing), null);
+});
+
+test("cash totals count each account once and distinguish untracked owners from zero", () => {
+  const cash = [{owner:"Family",value:40}, {owner:"Alex",value:10}, {owner:"Sam",value:0}];
+  assert.equal(sum(cashForOwner(cash)), 50);
+  assert.equal(sum(cashForOwner(cash, "Alex")), 10);
+  assert.deepEqual(cashForOwner(cash, "Sam"), [cash[2]]);
+  assert.deepEqual(cashForOwner(cash, "Robin"), []);
 });

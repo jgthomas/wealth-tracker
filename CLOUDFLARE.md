@@ -24,7 +24,7 @@ Use the team hostname without https or a trailing slash, then the AUD tag, then 
 
 ## Connect the private spreadsheet
 
-Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:V. Keep link sharing restricted.
+Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:AB. Keep link sharing restricted.
 
 Download a service account JSON key outside the repository. This is separate from the Google login OAuth client. Never paste keys into chat or bundle them into frontend code. Use the spreadsheet ID between /d/ and /edit in the sheet URL.
 
@@ -36,6 +36,12 @@ npx wrangler secret put GOOGLE_SERVICE_ACCOUNT < /private/path/key.json
 Check the approved account against Current. In a separate private window verify that / and /api/portfolio both require login. To revoke a user, update both lists and revoke their Access session. Close open tabs on shared devices since already displayed information can remain visible until the next request.
 
 Reload reads the saved sheet. Run price updates through Apps Script. Future frontend releases use `npm run deploy:cf`. Run `node --test worker/access.test.mjs` for simulated authentication tests. Local Wrangler requests without an Access token should return 403.
+
+## Sheet updates
+
+Run `installTrackerEditTrigger()` once as the workbook owner. Complete edits in Holdings, Balances and Fees recalculate Current using stored prices. Cash edits update columns W to AB independently. Run `refreshCash()` to rebuild that block manually. Reload reads the latest saved snapshot.
+
+Use the exact owner display name in Cash column C. Blank or Family entries appear only in the combined view. Display order has no effect on ownership. Enter optional monthly expenses in Cash H2. The same Current CSV works locally, including older exports without cash columns.
 
 ## Daily prices and freshness
 

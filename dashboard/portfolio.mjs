@@ -14,6 +14,20 @@ function number(text) {
   return +plain;
 }
 
+function parseDate(date) {
+  const uk = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const iso = uk
+    ? [uk[3], uk[2].padStart(2, "0"), uk[1].padStart(2, "0")].join("-")
+    : date;
+  if (
+    !/^\d{4}-\d\d-\d\d$/.test(iso) ||
+    !Number.isFinite(Date.parse(iso)) ||
+    !new Date(iso).toISOString().startsWith(iso)
+  )
+    throw Error("Expected price dates or cash dates in YYYY-MM-DD or DD/MM/YYYY format.");
+  return iso;
+}
+
 export function parseCurrent(text) {
   return parseSnapshot(text).rows;
 }
@@ -28,7 +42,27 @@ export function parseSnapshot(text) {
   if (csv.errors.length || header < 0 || header === csv.data.length - 1)
     throw Error("Select a CSV exported from the Current sheet.");
   const columns = csv.data[header];
-  const rows = csv.data.slice(header + 1).map((line) => {
+  const cash = [];
+  const ids = new Set();
+  const rows = [];
+  function addCash(accountId, name, owner, date, value, platformColour) {
+    if (!accountId || ids.has(accountId) || !name.trim())
+      throw Error("Missing or duplicate cash account in Current.");
+    ids.add(accountId);
+    cash.push({ accountId, name: name.trim(), owner: owner || "Family",
+      date, value: number(value), platformColour });
+  }
+  const start = columns.indexOf("Cash ID");
+  for (const line of csv.data.slice(header + 1)) {
+    if (start >= 0) {
+      const block = line.slice(start, start + 6).map(cell => cell.trim());
+      if (block.some(Boolean)) {
+        const [id, name, owner, day, value, colour] = block;
+        if (!name || !day || !value) throw Error("Incomplete cash balance in Current.");
+        addCash(id, name, owner, parseDate(day), value, colour);
+      }
+      if (!line.slice(0, start).some(Boolean)) continue;
+    }
     const [
       provider,
       type,
@@ -40,23 +74,22 @@ export function parseSnapshot(text) {
       value,
       status,
     ] = line;
-    if (!provider || !type || !symbol || !date || line.length < 9)
+    if (!type || !date || line.length < 9)
       throw Error("Incomplete holding in CSV.");
-    const uk = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    const iso = uk
-      ? [uk[3], uk[2].padStart(2, "0"), uk[1].padStart(2, "0")].join("-")
-      : date;
-    if (
-      !/^\d{4}-\d\d-\d\d$/.test(iso) ||
-      !Number.isFinite(Date.parse(iso)) ||
-      !new Date(iso).toISOString().startsWith(iso)
-    )
-      throw Error("Expected price dates in YYYY-MM-DD or DD/MM/YYYY format.");
+    const iso = parseDate(date);
+    const field = (name) => line[columns.indexOf(name)]?.trim() || "";
+    const category = field("Asset category") || "Investment";
+    if (category === "Cash") {
+      const accountId = field("Account ID");
+      addCash(accountId, type, field("Owner"), iso, value, field("Platform colour"));
+      continue;
+    }
+    if (category !== "Investment" || !provider || !symbol)
+      throw Error("Incomplete holding or unknown asset category in Current.");
     const manual = status === "Manual balance";
     if (manual && !["Cash", "Pending tax relief"].includes(symbol))
       throw Error("Unknown balance type in Current.");
-    const field = (name) => line[columns.indexOf(name)]?.trim() || "";
-    return {
+    rows.push({
       fees: feeRates(field),
       owner: field("Owner") || "Unassigned",
       theme: field("Theme"),
@@ -77,10 +110,13 @@ export function parseSnapshot(text) {
       price: manual ? null : number(price),
       value: number(value),
       status,
-    };
-  });
+    });
+  }
+  cash.sort((a, b) => b.value - a.value);
   const summary = csv.data[header - 1] || [];
-  return { rows, refresh: {
+  const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
+  const monthlyExpenses = expenses?.trim() ? number(expenses) : null;
+  return { rows, cash, monthlyExpenses, refresh: {
     full: summary[4] === "Full refresh" ? summary[5] : "",
     etfs: summary[6] === "ETF refresh" ? summary[7] : "",
     since: summary[9] === "Schedule since" ? summary[10] : "",
@@ -139,4 +175,20 @@ export function portfolio(allRows, owner = "") {
     total: sum(rows),
     invested: sum(investments),
   };
+}
+
+// Divide before rounding down. Half spending can cover an extra whole month.
+export function cashCoverage(total, monthlyExpenses) {
+  const monthlyPence = Math.round(monthlyExpenses * 100);
+  if (!Number.isFinite(monthlyPence) || monthlyPence <= 0) return null;
+  const available = Math.round(total * 100);
+  return {
+    full: Math.floor(available / monthlyPence),
+    half: Math.floor((2 * available) / monthlyPence),
+  };
+}
+
+// Unassigned and shared accounts contribute only to the combined view.
+export function cashForOwner(cash, owner = "") {
+  return owner ? cash.filter(item => item.owner === owner) : cash;
 }

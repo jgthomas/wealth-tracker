@@ -752,3 +752,106 @@ dialog::backdrop {
 #price-refresh { margin:-10px 0 15px; font-size:13px; color:var(--muted) }
 #price-refresh.overdue { color:#994810; font-weight:700 }
 [data-theme="dark"] #price-refresh.overdue { color:#ffc17d }
+
+#sections { justify-content: flex-start; gap: 28px }
+#owners {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  padding: 4px;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+main > #owners { margin-top: 20px }
+#owners button {
+  flex: 1 0 auto;
+  justify-content: center;
+  height: 36px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  white-space: nowrap;
+}
+#owners button:hover { background: var(--line) }
+#owners button[aria-pressed="true"] {
+  background: var(--tab);
+  color: white;
+}
+[data-theme="dark"] #owners button[aria-pressed="true"] {
+  background: var(--tab-dark);
+  color: #101922;
+}
+#owners button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px }
+@media (max-width: 960px) {
+  header #owners { margin: 6px 0 12px }
+}
+@media (max-width: 520px) {
+  #owners { width: 100% }
+  #owners button { padding: 0 7px; font-size: 13px; height: 38px }
+  main > #owners { margin-top: 14px }
+}
+main > nav + .heading { margin-top: 18px }
+.cash-view .table, .cash-view #wrappers, .cash-view .cards { display: none }
+#cash-panel { margin: 22px 0 40px }
+#cash-panel section + section { margin-top: 22px }
+.cash-layout {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  align-items: center;
+  gap: 24px;
+  margin-top: 16px;
+}
+.cash-layout .ring { width: min(215px, 90%); justify-self: center }
+#cash-panel table { width: 100%; border-collapse: collapse; font-size: 15px }
+#cash-panel :is(th,td) { text-align: right; padding: 13px 0 }
+#cash-panel th:first-child { text-align: left; overflow-wrap: anywhere }
+#cash-panel thead th { color: var(--muted); font-size: 13px; font-weight: 500 }
+#cash-panel tbody tr { border-top: 1px solid var(--line) }
+#cash-panel tbody th { padding-left: 20px; position: relative; font-weight: 600 }
+#cash-panel i { position: absolute; left: 0; top: 18px; width: 10px; height: 10px; border-radius: 3px }
+#cash-panel small { display: block; text-align: left; margin-top: 3px }
+#cash-panel td:last-child { font-weight: 650; padding-left: 12px }
+@media (max-width: 700px) {
+  #cash-panel, #cash-panel section + section { margin-top: 14px }
+  #cash-panel section { padding: 16px }
+  .cash-layout { grid-template-columns: 1fr; gap: 8px }
+  .cash-layout .ring { width: 156px }
+  #cash-panel table { font-size: 13px }
+  #cash-panel small, #cash-panel thead th { font-size: 12px }
+}
+
+.coverage {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+.coverage div { color: var(--muted); font-size: 14px }
+.coverage b { display: block; margin-top: 5px; font-size: 20px; color: var(--tab) }
+[data-theme="dark"] .coverage b { color: var(--tab-dark) }
+@media (max-width: 700px) {
+  .coverage { grid-template-columns: repeat(2, 1fr) }
+  .coverage div:first-child { grid-column: 1 / -1 }
+  .coverage b { font-size: 17px }
+}
+
+.cash-placeholder {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 46vh;
+  gap: 12px;
+  color: var(--muted);
+}
+.cash-placeholder span {
+  font-size: clamp(76px, 12vw, 124px);
+  font-weight: 650;
+  line-height: 1;
+  color: var(--tab);
+}
+[data-theme="dark"] .cash-placeholder span { color: var(--tab-dark) }
