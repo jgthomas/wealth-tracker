@@ -1,6 +1,6 @@
 # Annual fees
 
-For a fictional preview use `npm run dev`. For a private preview, save the fee schedule as `private/Fees.csv` and run the following with a fresh Current export.
+For a fictional preview use `npm run local`. For a private preview, save the fee schedule as `private/Fees.csv` and run the following with a fresh Current export.
 
 ```sh
 node preview-fees.mjs "/path/to/Current.csv"

@@ -7,9 +7,8 @@
     "push": "clasp push",
     "pull": "clasp pull",
     "status": "clasp status",
-    "dev": "vite dashboard",
     "build": "vite build dashboard",
-    "lan": "npm run build && node lan.mjs",
+    "local": "node local.mjs",
     "build:cf": "vite build dashboard --mode cloudflare --outDir ../.cloudflare-dist --emptyOutDir",
     "dev:cf": "npm run build:cf && wrangler dev --local",
     "deploy:cf": "npm run build:cf && wrangler deploy"
