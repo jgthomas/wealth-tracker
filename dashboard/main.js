@@ -176,7 +176,7 @@ function holdings(items, byAccount) {
 
 function renderSavings(complete) {
   // Compare against funds held on the same platform across all owners.
-  if ((hosted && !cloudflare) || !complete) return "";
+  if (!complete) return "";
   const [largest, ...others] = feeSavings(rows, allRows);
   if (!largest)
     return '<p class="savings-clear">✓ Looking good! No same-platform switch among the funds held cuts fees by 0.10 percentage points or more.</p>';
@@ -358,13 +358,9 @@ function groupedRows(list, byAccount) {
 }
 
 const cloudflare = import.meta.env.MODE === "cloudflare";
-const hosted = cloudflare || Boolean(window.google?.script?.run);
 if (cloudflare) {
   $("#import").remove();
   $("#refresh").lastChild.textContent = "Reload";
-}
-if (hosted) {
-  $("#sample").textContent = "Use Google Sheets";
   $("#source").textContent = "Google Sheets";
   $("#updated").textContent = "Loading…";
 }
@@ -375,13 +371,13 @@ function showRefreshStatus() {
   if (!label || !lastRefresh) return;
   const { last, overdue } = refreshStatus(lastRefresh);
   const warning = overdue.length ? " · " + overdue.join(" and ") + " refresh overdue" : "";
-  label.hidden = !last && !overdue.length && !hosted;
+  label.hidden = !last && !overdue.length && !cloudflare;
   label.textContent = (last ? "Prices last checked " + last : "Price check time unavailable") + warning;
   label.classList.toggle("overdue", !!overdue.length);
 }
 setInterval(showRefreshStatus, 60000);
 
-async function load(next, refresh = false) {
+async function load(next) {
   $("#refresh").disabled = true;
   $("#error").hidden = true;
   try {
@@ -401,15 +397,6 @@ async function load(next, refresh = false) {
       }
       if (!response.ok) throw Error("Unable to load the Current sheet.");
       text = Papa.unparse(await response.json());
-    } else if (hosted) {
-      const view = await new Promise((resolve, reject) => {
-        const runner = window.google.script.run
-          .withSuccessHandler(resolve)
-          .withFailureHandler(reject);
-        if (refresh) runner.refreshEtfs();
-        else runner.recalculateTracker();
-      });
-      text = Papa.unparse(view);
     } else {
       text = await (await fetch("/sample.csv", { cache: "no-store" })).text();
     }
@@ -420,13 +407,10 @@ async function load(next, refresh = false) {
     source = next;
     $("#source").textContent = file
       ? "Local CSV"
-      : hosted
+      : cloudflare
         ? "Google Sheets"
         : "Sample data";
-    $("#refresh").title =
-      hosted && !cloudflare && !file
-        ? "Refresh ETF closes for all portfolios"
-        : "Reload data for all portfolios";
+    $("#refresh").title = "Reload data for all portfolios";
     $("#updated").innerHTML =
       '<i data-lucide="clock-3"></i> Loaded ' +
       new Date().toLocaleTimeString("en-GB");
@@ -442,7 +426,7 @@ async function load(next, refresh = false) {
 
 $("#refresh").onclick = () => {
   if (source && !source.getFile) $("#file").click();
-  else load(source, true);
+  else load(source);
 };
 $("#privacy").onclick = () => {
   hidden = !hidden;

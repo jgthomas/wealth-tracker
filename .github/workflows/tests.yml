@@ -39,7 +39,6 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:cf
-      - run: npm run build:gas
 
   deploy:
     name: Deploy Cloudflare

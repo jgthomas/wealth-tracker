@@ -14,7 +14,7 @@ loads only named source files and fixes the simulated current day to 29 February
 - `worker/access.test.mjs` uses temporary keys and simulated network responses to check access and the Sheets range.
 
 GitHub Actions runs the same command on pushes, pull requests and manual runs.
-It then runs `npm run build`, `npm run build:cf` and `npm run build:gas`.
+It then runs `npm run build` and `npm run build:cf`.
 These compile local assets only. The checks have read-only repository permissions and use simulated services. A separate job can publish Cloudflare on a push to main only after both checks pass and deployment is enabled. See [the activation guide](CLOUDFLARE.md#enable-github-deployment-when-ready).
 
 ## Secret scanning

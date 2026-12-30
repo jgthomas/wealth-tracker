@@ -10,9 +10,6 @@
     "dev": "vite dashboard",
     "build": "vite build dashboard",
     "lan": "npm run build && node lan.mjs",
-    "build:gas": "node build-gas.mjs",
-    "prepush": "npm run build:gas",
-    "deploy": "npm run build:gas && node deploy.mjs",
     "build:cf": "vite build dashboard --mode cloudflare --outDir ../.cloudflare-dist --emptyOutDir",
     "dev:cf": "npm run build:cf && wrangler dev --local",
     "deploy:cf": "npm run build:cf && wrangler deploy"

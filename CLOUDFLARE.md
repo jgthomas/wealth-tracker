@@ -2,7 +2,7 @@
 
 [View the architecture diagram and configuration guide](./architecture.html) (open locally in a browser). [Page 3](./architecture.html#settings) maps each setting to its admin console.
 
-Everyone admitted can read the entire family portfolio. Tabs only filter the display. Start with your own Google address. Keep the existing Apps Script deployment owner-only.
+All approved viewers can see all dashboard data. Tabs only filter the display. Start with your own Google address. Cloudflare is the only production frontend. Apps Script runs the Sheets backend without a web app deployment. Use `npm run push` to sync backend changes to the linked project after checking for remote edits.
 
 ## Set up the gate first
 

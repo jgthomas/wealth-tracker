@@ -25,4 +25,4 @@ The sheet computes an effective platform rate per owner and provider across all 
 
 ## Later rollout
 
-After deploying Apps Script, run setupTracker to create the Fees tab. Paste the private schedule including the header into A1. Run recalculateTracker and verify columns S to V in Current. Then deploy the Cloudflare build, which reads Current!A:V. Earlier exports still display balances without fee totals.
+After syncing the backend with `npm run push`, run setupTracker to create the Fees tab. Paste the private schedule including the header into A1. Run recalculateTracker and verify columns S to V in Current. Then deploy the Cloudflare build, which reads Current!A:V. Earlier exports still display balances without fee totals.
