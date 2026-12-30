@@ -1,6 +1,6 @@
 import { annualFees, feeSavings } from "./fees.mjs";
 import { refreshStatus } from "./freshness.mjs";
-import { cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
+import { houseEquity, cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
 import Papa from "papaparse";
 import {
@@ -285,14 +285,18 @@ const formatDate = (d) =>
 const ownerNav = $("nav");
 let cash = [];
 let monthlyExpenses = null;
-let showingCash = false;
+let house = null;
+let section = "Investments";
 const sections = document.createElement("nav");
 const cashPanel = document.createElement("div");
 sections.id = "sections";
 sections.setAttribute("aria-label", "Sections");
-sections.innerHTML = '<button>Investments</button><button>Cash</button>';
-sections.firstChild.onclick = () => { showingCash = false; render(); };
-sections.lastChild.onclick = () => { showingCash = true; render(); };
+for (const name of ["Investments", "Cash", "House"]) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () => { section = name; render(); };
+  sections.append(button);
+}
 cashPanel.id = "cash-panel";
 cashPanel.hidden = true;
 $("main").append(cashPanel);
@@ -343,18 +347,37 @@ function renderCash() {
   icons();
 }
 
+function renderHouse() {
+  const amount = houseEquity(house, owner);
+  $("h1").textContent = "House";
+  $("#price-refresh").hidden = true;
+  $("#overview").hidden = false;
+  $("#total-label").textContent = "Home equity value";
+  $("#total").textContent = amount === null ? "I just play here" : money(amount);
+  $("#counts").textContent = "";
+  $("#balances").hidden = true;
+  icons();
+}
+
 function render() {
-  if (cash.length && !sections.isConnected) {
+  const available = new Set(["Investments"]);
+  if (cash.length) available.add("Cash");
+  if (house) available.add("House");
+  if (!available.has(section)) section = "Investments";
+  if (available.size > 1 && !sections.isConnected) {
     ownerNav.before(sections);
     $("main").prepend(ownerNav);
-  } else if (!cash.length && sections.isConnected) {
+  } else if (available.size === 1 && sections.isConnected) {
     sections.replaceWith(ownerNav);
   }
-  sections.firstChild.setAttribute("aria-pressed", !showingCash);
-  sections.lastChild.setAttribute("aria-pressed", showingCash);
-  $("main").classList.toggle("cash-view", showingCash);
-  cashPanel.hidden = !showingCash;
-  $("#total-label").textContent = showingCash ? "Total cash balance" : "Total portfolio value";
+  for (const button of sections.children) {
+    button.hidden = !available.has(button.textContent);
+    button.setAttribute("aria-pressed", section === button.textContent);
+  }
+  $("main").classList.toggle("summary-view", section !== "Investments");
+  cashPanel.hidden = section !== "Cash";
+  $("#house-art").hidden = section !== "House";
+  $("#total-label").textContent = section === "Cash" ? "Total cash balance" : "Total portfolio value";
   showRefreshStatus();
   const people = new Map(allRows.map((row) => [row.owner, row]));
   const owners = [...people.keys()].sort(
@@ -381,7 +404,8 @@ function render() {
   }
   addTab("Family", "");
   for (const person of owners) addTab(person, person);
-  if (showingCash) return renderCash();
+  if (section === "House") return renderHouse();
+  if (section === "Cash") return renderCash();
   $("#overview").hidden = false;
   const view = portfolio(allRows, owner);
   rows = view.rows;
@@ -454,7 +478,7 @@ if (cloudflare) {
 let lastRefresh;
 function showRefreshStatus() {
   const label = $("#price-refresh");
-  if (showingCash || !label || !lastRefresh) return;
+  if (section !== "Investments" || !label || !lastRefresh) return;
   const { last, overdue } = refreshStatus(lastRefresh);
   const warning = overdue.length ? " · " + overdue.join(" and ") + " refresh overdue" : "";
   label.hidden = !last && !overdue.length && !cloudflare;
@@ -490,7 +514,7 @@ async function load(next) {
     allRows = snapshot.rows;
     cash = snapshot.cash;
     monthlyExpenses = snapshot.monthlyExpenses;
-    if (!cash.length) showingCash = false;
+    house = snapshot.house;
     lastRefresh = snapshot.refresh;
     source = next;
     $("#source").textContent = file

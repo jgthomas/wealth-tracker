@@ -753,6 +753,7 @@ dialog::backdrop {
 #price-refresh.overdue { color:#994810; font-weight:700 }
 [data-theme="dark"] #price-refresh.overdue { color:#ffc17d }
 
+#sections [hidden] { display: none }
 #sections { justify-content: flex-start; gap: 28px }
 #owners {
   display: flex;
@@ -796,7 +797,7 @@ main > #owners { margin-top: 20px }
   main > #owners { margin-top: 14px }
 }
 main > nav + .heading { margin-top: 18px }
-.cash-view .table, .cash-view #wrappers, .cash-view .cards { display: none }
+.summary-view .table, .summary-view #wrappers, .summary-view .cards { display: none }
 #cash-panel { margin: 22px 0 40px }
 #cash-panel section + section { margin-top: 22px }
 .cash-layout {
@@ -855,3 +856,17 @@ main > nav + .heading { margin-top: 18px }
   color: var(--tab);
 }
 [data-theme="dark"] .cash-placeholder span { color: var(--tab-dark) }
+
+#house-art {
+  margin: clamp(20px, 5vh, 56px) auto;
+  text-align: center;
+  color: var(--muted);
+}
+#house-art svg {
+  width: min(100%, 440px);
+  height: auto;
+  color: var(--tab);
+}
+[data-theme="dark"] #house-art svg { color: var(--tab-dark) }
+[data-theme="dark"] .house-door { fill: var(--hero-end) }
+[data-theme="dark"] .house-knob { fill: var(--wave) }

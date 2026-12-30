@@ -116,7 +116,8 @@ export function parseSnapshot(text) {
   const summary = csv.data[header - 1] || [];
   const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
   const monthlyExpenses = expenses?.trim() ? number(expenses) : null;
-  return { rows, cash, monthlyExpenses, refresh: {
+  const house = parseHouse(summary);
+  return { rows, cash, house, monthlyExpenses, refresh: {
     full: summary[4] === "Full refresh" ? summary[5] : "",
     etfs: summary[6] === "ETF refresh" ? summary[7] : "",
     since: summary[9] === "Schedule since" ? summary[10] : "",
@@ -191,4 +192,20 @@ export function cashCoverage(total, monthlyExpenses) {
 // Unassigned and shared accounts contribute only to the combined view.
 export function cashForOwner(cash, owner = "") {
   return owner ? cash.filter(item => item.owner === owner) : cash;
+}
+
+function parseHouse(summary) {
+  if (summary[24] !== "Home equity GBP" || !summary[25]?.trim()) return null;
+  const owners = summary.slice(26, 28).map(name => name.trim());
+  const amount = summary[25].replace(/[£,\s]/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(amount) || !Number.isFinite(Number(amount)) ||
+      owners.length !== 2 || owners.some(name => !name) || owners[0] === owners[1])
+    return null;
+  return { equity: Number(amount), owners };
+}
+
+export function houseEquity(house, owner = "") {
+  if (!house) return null;
+  if (!owner) return house.equity;
+  return house.owners.includes(owner) ? house.equity / 2 : null;
 }

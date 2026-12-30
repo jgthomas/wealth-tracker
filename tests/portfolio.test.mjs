@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Papa from "papaparse";
 import { appsScript } from "./apps-script.mjs";
-import { cashForOwner, cashCoverage, parseSnapshot, parseCurrent, portfolio, accountSplit, groups, sum, unitTotal, percent } from "../dashboard/portfolio.mjs";
+import { houseEquity, cashForOwner, cashCoverage, parseSnapshot, parseCurrent, portfolio, accountSplit, groups, sum, unitTotal, percent } from "../dashboard/portfolio.mjs";
 import { annualFees } from "../dashboard/fees.mjs";
 
 const script = appsScript();
@@ -201,4 +201,23 @@ test("cash totals count each account once and distinguish untracked owners from 
   assert.equal(sum(cashForOwner(cash, "Alex")), 10);
   assert.deepEqual(cashForOwner(cash, "Sam"), [cash[2]]);
   assert.deepEqual(cashForOwner(cash, "Robin"), []);
+});
+
+test("House keeps the full equity in Family and splits only between named owners", () => {
+  const snapshot = (amount, second = "Robin") => parseSnapshot(Papa.unparse([
+    [...Array(22).fill(""), "Base expenses GBP/month", 100, "Home equity GBP", amount, "Alex", second],
+    "Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status".split(","),
+    ["Example","ISA","","EQ",2,"2026-01-01",5,10,"Current"],
+  ]));
+  const {house, rows, monthlyExpenses} = snapshot("£240,000.00");
+  assert.equal(monthlyExpenses, 100);
+  assert.equal(sum(rows), 10);
+  assert.equal(houseEquity(house), 240000);
+  assert.equal(houseEquity(house, "Alex"), 120000);
+  assert.equal(houseEquity(house, "Robin"), 120000);
+  assert.equal(houseEquity(house, "Sam"), null);
+  assert.equal(houseEquity(snapshot(0).house), 0);
+  assert.equal(houseEquity(snapshot("-£500.00").house, "Robin"), -250);
+  assert.equal(snapshot("").house, null);
+  assert.equal(snapshot(100, "Alex").house, null);
 });

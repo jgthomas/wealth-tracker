@@ -28,7 +28,7 @@ function trackerEdited(event) {
   const range = event.range;
   const sheet = range.getSheet();
   const name = sheet.getName();
-  const width = new Map([['Cash', 6], ['Holdings', 4], ['Balances', 4], ['Fees', 7]]).get(name);
+  const width = new Map([['Cash', 6], ['Owners', 4], ['Holdings', 4], ['Balances', 4], ['Fees', 7]]).get(name);
   const expenseEdit = name === 'Cash' && range.getColumn() <= 8 && range.getLastColumn() >= 8 &&
     range.getRow() <= 2 && range.getLastRow() >= 2;
   if (!width || range.getLastRow() < 2 || (range.getColumn() > width && !expenseEdit)) return;
@@ -51,7 +51,7 @@ function incompleteEdit_(name, row) {
   const [id, second, third, fourth, , share, basis] = row;
   if (!id || !second) return true;
   if (name === 'Balances') return third === '' && fourth === '';
-  if (name === 'Holdings') return third === '' || fourth === '';
+  if (name === 'Holdings' || name === 'Owners') return third === '' || fourth === '';
   return third === '' || (id === 'Platform' &&
     (share === '' || !basis || (basis === 'Separate' && fourth === '')));
 }

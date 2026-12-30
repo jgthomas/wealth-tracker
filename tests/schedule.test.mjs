@@ -144,4 +144,6 @@ test("one edit trigger routes linked workbook changes without fetching prices", 
   edit("Fees", 4, 1, [["Platform","P",0,0,"","","Separate"]]);
   assert.equal(notices.length, 3);
   assert.equal(calls.length, 9);
+  edit("Owners", 2, 4, [["A","Alex","blue",1],["B","Robin","racing-green",2],["C","Sam","pink",3]]);
+  assert.deepEqual(calls.slice(9), ["stored"]);
 });
