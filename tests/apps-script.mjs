@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 // Explicit allowlist keeps local Private*.gs files out of the test environment.
-const source = ["Setup", "Schedule", "Valuation", "Cash", "House", "Edits", "Balances", "Fees", "RoyalLondon", "CurrentFunds"]
+const source = ["Setup", "Schedule", "Valuation", "Cash", "Crypto", "House", "Edits", "Balances", "Fees", "RoyalLondon", "CurrentFunds"]
   .map(name => readFileSync(new URL("../src/" + name + ".gs", import.meta.url), "utf8"))
   .join("\n");
 

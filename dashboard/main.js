@@ -5,6 +5,7 @@ import "@fontsource-variable/dm-sans";
 import Papa from "papaparse";
 import {
   createIcons,
+  Bitcoin,
   Moon,
   Sun,
   Upload,
@@ -18,7 +19,7 @@ import {
 const $ = (selector) => document.querySelector(selector);
 const icons = () =>
   createIcons({
-    icons: { Moon, Sun, Upload, RefreshCw, Eye, EyeOff, ChevronDown, Clock3 },
+    icons: { Bitcoin, Moon, Sun, Upload, RefreshCw, Eye, EyeOff, ChevronDown, Clock3 },
   });
 
 const themeToggle = $("#theme");
@@ -286,12 +287,59 @@ const ownerNav = $("nav");
 let cash = [];
 let monthlyExpenses = null;
 let house = null;
+let cryptoBalance = null;
 let section = "Investments";
+function renderCrypto() {
+  const data = cryptoBalance;
+  const tracked = !owner || owner === data.owner;
+  $("h1").textContent = owner ? owner + "’s crypto" : "Crypto overview";
+  $("#overview").hidden = tracked && data.error === true;
+  const status = $("#price-refresh");
+  status.hidden = tracked && data.error === true;
+  $("#balances").hidden = true;
+  $("#total-label").textContent = "Crypto market value";
+  $("#counts").textContent = "";
+  if (!tracked) {
+    status.classList.remove("overdue");
+    status.textContent = "No update for now";
+    $("#total").textContent = document.documentElement.dataset.portfolio === "pink"
+      ? "I have no idea what this is"
+      : "I don't invest in this s**t";
+    cashPanel.innerHTML = '<div class="cash-placeholder"><span aria-hidden="true"><i data-lucide="bitcoin" width="1em" height="1em"></i></span></div>';
+    icons();
+    return;
+  }
+  if (data.error) {
+    cashPanel.innerHTML = '<div class="cash-placeholder">Check crypto units and prices in Sheets</div>';
+    return;
+  }
+  const [base, token] = data.assets.map(item => escape(item.symbol));
+  const quantity = n => hidden ? "••••" : n.toLocaleString("en-GB", {maximumFractionDigits: 8});
+  const sample = !cloudflare && !source;
+  const age = Date.now() - Date.parse(data.stamp);
+  const warning = data.status !== "OK" ? "Refresh failed · " : age > 5400000 || age < -60000 ? "Stale prices · " : "";
+  status.classList.toggle("overdue", !sample && !!warning);
+  status.textContent = sample ? "Illustrative prices" : warning + "Prices dated " +
+    new Date(data.stamp).toLocaleString("en-GB", {dateStyle:"medium", timeStyle:"short"});
+  $("#total").textContent = money(data.value);
+  cashPanel.innerHTML = `<section><h2>Holdings</h2>
+    <table class="crypto"><thead><tr><th>Asset</th><th>Units</th><th>Market price</th><th>Value</th></tr></thead>
+    <tbody>${data.assets.map(item => `<tr><th scope="row">${escape(item.symbol)}</th>
+      <td>${quantity(item.units)}</td><td>${money(item.price)}</td><td>${money(item.value)}</td></tr>`).join("")}</tbody></table>
+    <small>Market prices via <a href="https://www.coingecko.com/" rel="noreferrer">CoinGecko</a></small></section>
+    <section><h2>${base} after redemption</h2><div class="coverage">
+      <div>${base} per ${token}<b>${quantity(data.rate)}</b></div>
+      <div>From ${token}<b>${quantity(data.redeemed)} ${base}</b></div>
+      <div>Total including ${base} held<b>${quantity(data.equivalent)} ${base}</b></div>
+    </div></section>`;
+  icons();
+}
+
 const sections = document.createElement("nav");
 const cashPanel = document.createElement("div");
 sections.id = "sections";
 sections.setAttribute("aria-label", "Sections");
-for (const name of ["Investments", "Cash", "House"]) {
+for (const name of ["Investments", "Cash", "House", "Crypto"]) {
   const button = document.createElement("button");
   button.textContent = name;
   button.onclick = () => { section = name; render(); };
@@ -315,14 +363,21 @@ function coverageSummary(total) {
 function renderCash() {
   const tracked = cashForOwner(cash, owner);
   $("h1").textContent = owner ? owner + "’s cash" : "Cash overview";
-  $("#overview").hidden = !tracked.length;
+  $("#overview").hidden = false;
   const status = $("#price-refresh");
-  status.hidden = !tracked.length;
+  status.hidden = false;
   status.classList.remove("overdue");
   const latest = tracked.map(item => item.date).sort().at(-1);
-  status.textContent = latest ? "Cash last updated " + formatDate(latest) : "";
+  status.textContent = latest ? "Cash last updated " + formatDate(latest) : "No update for now";
   if (!tracked.length) {
-    cashPanel.innerHTML = `<div class="cash-placeholder"><span aria-hidden="true">£</span>Cash not tracked</div>`;
+    const messages = {
+      "racing-green": "I have cash, it's not tracked here",
+      pink: "I have no cash, I'm four",
+    };
+    $("#balances").hidden = true;
+    $("#counts").textContent = "";
+    $("#total").textContent = messages[document.documentElement.dataset.portfolio] || "Cash not tracked";
+    cashPanel.innerHTML = `<div class="cash-placeholder"><span aria-hidden="true">£</span></div>`;
     icons();
     return;
   }
@@ -363,6 +418,7 @@ function render() {
   const available = new Set(["Investments"]);
   if (cash.length) available.add("Cash");
   if (house) available.add("House");
+  if (cryptoBalance) available.add("Crypto");
   if (!available.has(section)) section = "Investments";
   if (available.size > 1 && !sections.isConnected) {
     ownerNav.before(sections);
@@ -375,7 +431,7 @@ function render() {
     button.setAttribute("aria-pressed", section === button.textContent);
   }
   $("main").classList.toggle("summary-view", section !== "Investments");
-  cashPanel.hidden = section !== "Cash";
+  cashPanel.hidden = section !== "Cash" && section !== "Crypto";
   $("#house-art").hidden = section !== "House";
   $("#total-label").textContent = section === "Cash" ? "Total cash balance" : "Total portfolio value";
   showRefreshStatus();
@@ -406,6 +462,7 @@ function render() {
   for (const person of owners) addTab(person, person);
   if (section === "House") return renderHouse();
   if (section === "Cash") return renderCash();
+  if (section === "Crypto") return renderCrypto();
   $("#overview").hidden = false;
   const view = portfolio(allRows, owner);
   rows = view.rows;
@@ -485,7 +542,7 @@ function showRefreshStatus() {
   label.textContent = (last ? "Prices last checked " + last : "Price check time unavailable") + warning;
   label.classList.toggle("overdue", !!overdue.length);
 }
-setInterval(showRefreshStatus, 60000);
+setInterval(() => section === "Crypto" ? renderCrypto() : showRefreshStatus(), 60000);
 
 async function load(next) {
   $("#refresh").disabled = true;
@@ -515,6 +572,7 @@ async function load(next) {
     cash = snapshot.cash;
     monthlyExpenses = snapshot.monthlyExpenses;
     house = snapshot.house;
+    cryptoBalance = snapshot.crypto;
     lastRefresh = snapshot.refresh;
     source = next;
     $("#source").textContent = file

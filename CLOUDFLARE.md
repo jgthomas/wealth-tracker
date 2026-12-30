@@ -24,7 +24,7 @@ Use the team hostname without https or a trailing slash, then the AUD tag, then 
 
 ## Connect the private spreadsheet
 
-Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:AB. Keep link sharing restricted.
+Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:AL. Keep link sharing restricted.
 
 Download a service account JSON key outside the repository. This is separate from the Google login OAuth client. Never paste keys into chat or bundle them into frontend code. Use the spreadsheet ID between /d/ and /edit in the sheet URL.
 
@@ -66,3 +66,9 @@ Current row 1 stores successful full and ETF check times in F1 and H1, and sched
 4. The next push to main runs the tests, builds and secret scan before deploying. Pull requests and manual workflow runs only validate. No Google credentials or Apps Script deployment are involved. Manual Cloudflare releases remain available through `npm run deploy:cf`.
 
 The release checks the signed-out redirects for the homepage and portfolio API without following them. A failed post-deployment check fails the job after publication and does not roll back the Worker. Check the production route and Cloudflare Access policy immediately. If necessary, restore the prior version under Workers & Pages → wealth-tracker → Deployments.
+
+### Optional Crypto tab
+
+Define `cryptoConfig_()` in ignored `src/PrivateCrypto.gs`. Return an object with an existing display name in `owner`, symbols in `base` and `token`, and two ordered CoinGecko IDs in `ids`. Set `rpc`, `contract` and `selector` for a public EVM read returning base units per token scaled by 10^18. Never supply wallet keys. A CoinGecko Demo key can be stored as the Apps Script property `COINGECKO_DEMO_KEY`.
+
+Run `setupCrypto()` once. A successful first refresh installs an hourly trigger. Enter both quantities in Crypto C2 and E2, using zero for an empty holding. A2 selects the owner. Current AC1:AL2 links these cells and the latest prices. Run `refreshCrypto()` for a manual price check. A failed request retains the previous quotes. The dashboard uses market prices for GBP and the contract rate only for the redemption illustration, before costs and subject to available liquidity.

@@ -870,3 +870,17 @@ main > nav + .heading { margin-top: 18px }
 [data-theme="dark"] #house-art svg { color: var(--tab-dark) }
 [data-theme="dark"] .house-door { fill: var(--hero-end) }
 [data-theme="dark"] .house-knob { fill: var(--wave) }
+
+#cash-panel .crypto tbody th { padding-left: 0 }
+#cash-panel a { color: inherit }
+@media (max-width: 600px) {
+  #sections { gap: 8px; justify-content: space-between }
+  #cash-panel .crypto tr { display: grid; grid-template-columns: 1fr 1.5fr; align-items: center }
+  #cash-panel .crypto :is(td,th) { padding: 6px 0; overflow-wrap: anywhere }
+  #cash-panel .crypto thead { display: none }
+  #cash-panel .crypto td:nth-child(2)::after { content: " units" }
+  #cash-panel .crypto td:nth-child(3) { text-align: left; color: var(--muted) }
+  #cash-panel .crypto td:nth-child(3)::after { content: " each" }
+  #cash-panel .coverage b { overflow-wrap: anywhere }
+}
+.cash-placeholder span svg { display: block; width: 1em; height: 1em }

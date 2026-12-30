@@ -1,5 +1,5 @@
-,,,,,,,,,,,,,,,,,,,,,,Base expenses GBP/month,2600,Home equity GBP,240000,Alex,Robin
-Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status,Owner,Theme,Display order,Wrapper,Platform colour,Show portfolio name,Display name,Fund colour,Account ID,Platform rate,Fund rate,All-in rate,Profit share,Asset category
+,,,,,,,,,,,,,,,,,,,,,,Base expenses GBP/month,2600,Home equity GBP,240000,Alex,Robin,Crypto owner,Base,Base units,Token,Token units,Base GBP,Token GBP,Redemption rate,Oldest quote UTC,Feed status
+Provider,Account,Portfolio,Investment,Units,Price date,Unit price,Value,Status,Owner,Theme,Display order,Wrapper,Platform colour,Show portfolio name,Display name,Fund colour,Account ID,Platform rate,Fund rate,All-in rate,Profit share,Asset category,,,,,,Alex,LUM,1.25,sLUM,2.5,1800,2050,1.16,2026-12-29T12:00:00.000Z,OK
 Northstar,Stocks & Shares ISA,Core,EQ01,120,2025-06-16,95,11400,Current,Alex,blue,1,ISA,#108576,TRUE,Global Equity,#7952ac,A01,0%,0.16%,,0%,Investment
 Northstar,Stocks & Shares ISA,Core,EQ02,80,2025-06-16,31.5,2520,Current,Alex,blue,1,ISA,#108576,TRUE,World Index,#dc695b,A01,0%,0.21%,,0%,Investment
 Meridian,Workplace pension,,EQ01,250,2025-06-16,95,23750,Current,Alex,blue,1,Pension,#164f45,TRUE,Global Equity,#7952ac,A02,,,0.41%,0.09%,Investment

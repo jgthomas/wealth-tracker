@@ -117,7 +117,7 @@ export function parseSnapshot(text) {
   const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
   const monthlyExpenses = expenses?.trim() ? number(expenses) : null;
   const house = parseHouse(summary);
-  return { rows, cash, house, monthlyExpenses, refresh: {
+  return { rows, cash, house, crypto: parseCrypto(summary, columns), monthlyExpenses, refresh: {
     full: summary[4] === "Full refresh" ? summary[5] : "",
     etfs: summary[6] === "ETF refresh" ? summary[7] : "",
     since: summary[9] === "Schedule since" ? summary[10] : "",
@@ -208,4 +208,19 @@ export function houseEquity(house, owner = "") {
   if (!house) return null;
   if (!owner) return house.equity;
   return house.owners.includes(owner) ? house.equity / 2 : null;
+}
+
+function parseCrypto(summary, columns) {
+  if (summary[28] !== "Crypto owner") return null;
+  const [owner, base, units, token, staked, market, tokenMarket, rate, stamp, status] =
+    Array.from({length: 10}, (_, i) => columns[28+i]?.trim() || "");
+  if (!units && !staked) return null;
+  if (!owner || !base || !token || base === token || !units || !staked ||
+      !Number.isFinite(Date.parse(stamp)) || ![market, tokenMarket, rate].every(x => x && number(x) > 0))
+    return { owner, error: true };
+  const assets = [[base, units, market], [token, staked, tokenMarket]].map(([symbol, count, price]) =>
+    ({ symbol, units: number(count), price: number(price), value: number(count) * number(price) }));
+  const redeemed = assets[1].units * number(rate);
+  return { owner, assets, stamp, status, rate: number(rate), value: sum(assets),
+    redeemed, equivalent: assets[0].units + redeemed };
 }
