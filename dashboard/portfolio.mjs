@@ -117,7 +117,7 @@ export function parseSnapshot(text) {
   const summary = csv.data[header - 1] || [];
   const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
   const monthlyExpenses = expenses?.trim() ? number(expenses) : null;
-  const house = parseHouse(summary);
+  const house = parseHouse(summary, columns);
   return { rows, cash, house, crypto: parseCrypto(summary, csv.data.slice(header)), monthlyExpenses, refresh: {
     full: summary[4] === "Full refresh" ? summary[5] : "",
     etfs: summary[6] === "ETF refresh" ? summary[7] : "",
@@ -195,14 +195,15 @@ export function cashForOwner(cash, owner = "") {
   return owner ? cash.filter(item => item.owner === owner) : cash;
 }
 
-function parseHouse(summary) {
+function parseHouse(summary, columns) {
   if (summary[24] !== "Home equity GBP" || !summary[25]?.trim()) return null;
   const owners = summary.slice(26, 28).map(name => name.trim());
   const amount = summary[25].replace(/[£,\s]/g, "");
   if (!/^-?\d+(\.\d+)?$/.test(amount) || !Number.isFinite(Number(amount)) ||
       owners.length !== 2 || owners.some(name => !name) || owners[0] === owners[1])
     return null;
-  return { equity: Number(amount), owners };
+  const date = summary[38] === "Home equity date" ? columns[38]?.trim() : "";
+  return { equity: Number(amount), owners, date: date ? parseDate(date) : null };
 }
 
 export function houseEquity(house, owner = "") {

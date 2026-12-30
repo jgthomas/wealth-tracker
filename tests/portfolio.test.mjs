@@ -212,6 +212,7 @@ test("House keeps the full equity in Family and splits only between named owners
   const {house, rows, monthlyExpenses} = snapshot("£240,000.00");
   assert.equal(monthlyExpenses, 100);
   assert.equal(sum(rows), 10);
+  assert.equal(house.date, null);
   assert.equal(houseEquity(house), 240000);
   assert.equal(houseEquity(house, "Alex"), 120000);
   assert.equal(houseEquity(house, "Robin"), 120000);
@@ -220,4 +221,19 @@ test("House keeps the full equity in Family and splits only between named owners
   assert.equal(houseEquity(snapshot("-£500.00").house, "Robin"), -250);
   assert.equal(snapshot("").house, null);
   assert.equal(snapshot(100, "Alex").house, null);
+});
+
+test("House uses one effective date alongside other Current sections", () => {
+  const lines = current();
+  lines[0].length = lines[1].length = 39;
+  lines[0].splice(24,4,"Home equity GBP",100,"Alex","Robin");
+  lines[0][38] = "Home equity date";
+  for (const date of ["2026-12-30","30/12/2026",""]) {
+    lines[1][38] = date;
+    const {house} = parseSnapshot(Papa.unparse(lines));
+    assert.equal(house.date,date ? "2026-12-30" : null);
+    assert.equal(houseEquity(house,"Alex"),50);
+    assert.equal(houseEquity(house,"Robin"),50);
+    assert.equal(houseEquity(house,"Sam"),null);
+  }
 });

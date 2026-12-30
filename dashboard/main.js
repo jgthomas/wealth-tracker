@@ -405,7 +405,12 @@ function renderCash() {
 function renderHouse() {
   const amount = houseEquity(house, owner);
   $("h1").textContent = "House";
-  $("#price-refresh").hidden = true;
+  const status = $("#price-refresh");
+  status.hidden = false;
+  status.classList.remove("overdue");
+  status.textContent = amount !== null && house.date
+    ? "House last updated " + formatDate(house.date)
+    : "No update for now";
   $("#overview").hidden = false;
   $("#total-label").textContent = "Home equity value";
   $("#total").textContent = amount === null ? "I just play here" : money(amount);

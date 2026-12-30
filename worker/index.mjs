@@ -89,7 +89,7 @@ async function portfolio(env) {
   const token = await sheetsToken(JSON.parse(env.GOOGLE_SERVICE_ACCOUNT));
   const id = encodeURIComponent(env.SPREADSHEET_ID);
   const url = new URL(
-    `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Current!A:AL`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Current!A:AM`,
   );
   url.searchParams.set("valueRenderOption", "UNFORMATTED_VALUE");
   url.searchParams.set("dateTimeRenderOption", "FORMATTED_STRING");

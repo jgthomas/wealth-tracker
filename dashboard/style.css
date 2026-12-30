@@ -798,7 +798,7 @@ main > #owners { margin-top: 20px }
 }
 main > nav + .heading { margin-top: 18px }
 .summary-view .table, .summary-view #wrappers, .summary-view .cards { display: none }
-#cash-panel { margin: 22px 0 40px }
+#house-art, #cash-panel { margin: 22px 0 40px }
 #cash-panel section + section { margin-top: 22px }
 .cash-layout {
   display: grid;
@@ -818,7 +818,7 @@ main > nav + .heading { margin-top: 18px }
 #cash-panel small { display: block; text-align: left; margin-top: 3px }
 #cash-panel td:last-child { font-weight: 650; padding-left: 12px }
 @media (max-width: 700px) {
-  #cash-panel, #cash-panel section + section { margin-top: 14px }
+  #house-art, #cash-panel, #cash-panel section + section { margin-top: 14px }
   #cash-panel section { padding: 16px }
   .cash-layout { grid-template-columns: 1fr; gap: 8px }
   .cash-layout .ring { width: 156px }
@@ -841,9 +841,10 @@ main > nav + .heading { margin-top: 18px }
   .coverage b { font-size: 17px }
 }
 
-.cash-placeholder {
+#house-art:not([hidden]), .cash-placeholder {
   display: grid;
   place-content: center;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   min-height: 46vh;
   gap: 12px;
@@ -857,13 +858,8 @@ main > nav + .heading { margin-top: 18px }
 }
 [data-theme="dark"] .cash-placeholder span { color: var(--tab-dark) }
 
-#house-art {
-  margin: clamp(20px, 5vh, 56px) auto;
-  text-align: center;
-  color: var(--muted);
-}
 #house-art svg {
-  width: min(100%, 440px);
+  width: min(85%, 360px, 68vh);
   height: auto;
   color: var(--tab);
 }
@@ -884,3 +880,12 @@ main > nav + .heading { margin-top: 18px }
   #cash-panel .coverage b { overflow-wrap: anywhere }
 }
 .cash-placeholder span svg { display: block; width: 1em; height: 1em }
+
+/* Reserve two lines where longer placeholder messages wrap on phones. */
+@media (max-width: 540px) {
+  main:has(#house-art:not([hidden]), #cash-panel:not([hidden]) .cash-placeholder) #total {
+    min-height: 2lh;
+    display: grid;
+    align-items: center;
+  }
+}

@@ -24,7 +24,7 @@ Use the team hostname without https or a trailing slash, then the AUD tag, then 
 
 ## Connect the private spreadsheet
 
-Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:AL. Keep link sharing restricted.
+Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:AM. Keep link sharing restricted.
 
 Download a service account JSON key outside the repository. This is separate from the Google login OAuth client. Never paste keys into chat or bundle them into frontend code. Use the spreadsheet ID between /d/ and /edit in the sheet URL.
 
@@ -43,7 +43,7 @@ Run `installTrackerEditTrigger()` once as the workbook owner. Complete edits in 
 
 Use the exact owner display name in Cash column C. Blank or Family entries appear only in the combined view. Display order has no effect on ownership. Enter optional monthly expenses in Cash H2. The same Current CSV works locally, including older exports without cash columns.
 
-For the optional House tab, define `houseOwners_()` in the ignored `src/PrivateHouse.gs` file to return two distinct owner display names. Sync with `npm run push` and run `setupHouse()` once. Enter total net equity in House A2. Current Y1:AB1 links the amount and equal owners for the dashboard and CSV. Clearing A2 hides House.
+For the optional House tab, define `houseOwners_()` in the ignored `src/PrivateHouse.gs` file to return two distinct owner display names. Sync with `npm run push` and run `setupHouse()` once. Enter total net equity in House A2 and its effective date in D2. Current AM1:AM2 links the shared date. Rerun `setupHouse()` to add the date field to an existing sheet. Current Y1:AB1 links the amount and equal owners for the dashboard and CSV. Clearing A2 hides House.
 
 ## Daily prices and freshness
 
