@@ -36,3 +36,25 @@ npx wrangler secret put GOOGLE_SERVICE_ACCOUNT < /private/path/key.json
 Check the approved account against Current. In a separate private window verify that / and /api/portfolio both require login. To revoke a user, update both lists and revoke their Access session. Close open tabs on shared devices since already displayed information can remain visible until the next request.
 
 Reload reads the saved sheet. Run price updates through Apps Script. Future frontend releases use `npm run deploy:cf`. Run `node --test worker/access.test.mjs` for simulated authentication tests. Local Wrangler requests without an Access token should return 403.
+
+## Daily prices and freshness
+
+In the linked Apps Script editor, select Schedule.gs and run `installPriceSchedule` as the spreadsheet owner. Approve the trigger permission. Use this only for feeds you can poll automatically. Mark an instrument's Refresh field as Stored to skip external requests for it. Check Triggers for existing manual timers first. Running the installer twice leaves a working pair in place. Use `removePriceSchedule` to stop only the two managed timers.
+
+| UK time every day | Apps Script handler | What it updates |
+| --- | --- | --- |
+| 06:00–07:00 | scheduledFullRefresh | Runs refreshTracker for all configured feeds |
+| 18:00–19:00 | scheduledEtfRefresh | Runs refreshEtfs for eligible exchange closes |
+
+The installer does not fetch prices. Run `refreshTracker` once for an immediate update, or wait for the first timer. Check Apps Script → Executions for errors. The timers follow London time, including daylight saving changes. The schedule includes weekends, when the price date can legitimately remain unchanged.
+
+Current row 1 stores successful full and ETF check times in F1 and H1, and schedule start in K1. A full check covers ETFs too. Recalculating saved prices preserves the times. Effective quote dates remain separate. The dashboard shows the most recent check on the loaded snapshot. It checks for missed updates at 07:15 and 19:15 UK time, independently, with a one-minute display interval. Reload the page to read a new snapshot. For local CSVs, export and import a fresh copy.
+
+## Enable GitHub deployment when ready
+
+1. Create a dedicated Cloudflare API token for Workers deployment scoped to the target account. Keep the existing Access and Google credentials in the Worker. The CI token can replace production code, so restrict who can push to main and review workflow changes.
+2. In GitHub → Settings → Environments, create `production`. Restrict deployment branches to the branch `main`. Add environment **secret** `CLOUDFLARE_API_TOKEN` and environment **variable** `CLOUDFLARE_ACCOUNT_ID`.
+3. Enable last. In Settings → Secrets and variables → Actions → Variables, add **repository variable** `CLOUDFLARE_DEPLOY_ENABLED` with value `true`. This must be available before the job enters the environment. Leave it absent or set it to `false` to disable deployments.
+4. The next push to main runs the tests, builds and secret scan before deploying. Pull requests and manual workflow runs only validate. No Google credentials or Apps Script deployment are involved. Manual Cloudflare releases remain available through `npm run deploy:cf`.
+
+The release checks the signed-out redirects for the homepage and portfolio API without following them. A failed post-deployment check fails the job after publication and does not roll back the Worker. Check the production route and Cloudflare Access policy immediately. If necessary, restore the prior version under Workers & Pages → wealth-tracker → Deployments.

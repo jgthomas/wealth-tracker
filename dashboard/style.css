@@ -748,3 +748,7 @@ dialog::backdrop {
   #savings tbody td:nth-child(4) { grid-area:3/2 }
   #savings tbody td:nth-child(n+3) { padding-top:5px }
 }
+
+#price-refresh { margin:-10px 0 15px; font-size:13px; color:var(--muted) }
+#price-refresh.overdue { color:#994810; font-weight:700 }
+[data-theme="dark"] #price-refresh.overdue { color:#ffc17d }

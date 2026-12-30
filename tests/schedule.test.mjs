@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import Papa from "papaparse";
+import { appsScript } from "./apps-script.mjs";
+import { parseSnapshot } from "../dashboard/portfolio.mjs";
+import { refreshStatus } from "../dashboard/freshness.mjs";
+
+test("full and ETF timestamps survive recalculation and CSV round trips", () => {
+  const script = appsScript();
+  const start = "2026-01-01T12:00:00.000Z";
+  const morning = new Date("2026-01-02T06:15:00Z");
+  const evening = new Date("2026-01-02T18:15:00Z");
+  let previous = Array(22).fill("");
+  previous.splice(9, 2, "Schedule since", start);
+  function run(mode, hasPrices, now) {
+    const view = script.valuationRows_([["P","A","Test","ISA"]], [["P","X","2026-01-01",1]],
+      [["X","2026-01-01","","","",3]], "2026-01-02", [], new Map([["X",{}]]), new Map());
+    script.refreshSummary_(view[0], previous, mode, hasPrices, now);
+    previous = view[0];
+    return parseSnapshot(Papa.unparse(view)).refresh;
+  }
+  const first = run("all", true, morning);
+  assert.equal(first.full, morning.toISOString());
+  assert.equal(first.etfs, first.full);
+  const second = run("etfs", true, evening);
+  assert.deepEqual(second, {full:first.full, etfs:evening.toISOString(), since:start});
+  assert.deepEqual(run("stored", false, new Date()), second);
+  assert.deepEqual(run("all", false, new Date()), second);
+});
+
+test("UK refresh deadlines include grace and distinguish missing full and ETF runs", () => {
+  const refresh = {since:"2026-06-01T00:00:00Z"};
+  const due = time => refreshStatus(refresh, new Date("2026-06-01T"+time+":00Z")).overdue;
+  assert.deepEqual(due("06:14"), []);
+  assert.deepEqual(due("06:15"), ["Full"]);
+  assert.deepEqual(due("18:15"), ["Full","ETF"]);
+  refresh.etfs = "2026-06-01T17:10:00Z";
+  assert.deepEqual(due("18:15"), ["Full"]);
+  refresh.full = "2026-06-01T05:10:00Z";
+  assert.deepEqual(due("18:15"), []);
+  assert.deepEqual(refreshStatus({}), {last:"",overdue:[]});
+});
+
+test("both clock changes, midnight and initial installation use London calendar days", () => {
+  for (const [day, hour] of [["2026-03-29",6],["2026-10-25",7]]) {
+    const since = day + "T00:00:00Z";
+    const at = new Date(day + "T0" + hour + ":15:00Z");
+    assert.deepEqual(refreshStatus({since}, at).overdue, ["Full"]);
+    assert.deepEqual(refreshStatus({since:at.toISOString()}, at).overdue, []);
+  }
+  const since = "2026-01-01T10:00:00Z";
+  assert.deepEqual(refreshStatus({since},new Date("2026-01-02T01:00:00Z")).overdue, ["ETF"]);
+});
+
+test("install is repeatable, preserves unrelated triggers and rejects conflicting refreshes", () => {
+  const s = appsScript();
+  const triggers = [];
+  const unrelated = {getHandlerFunction:()=> "other"};
+  triggers.push(unrelated);
+  const cells = {A2:"Provider"};
+  const sheet = {getRange(range) {
+    return {
+      getValue:()=>cells[range],
+      setValues:([[tag,start]])=>{cells.J1=tag; cells.K1=start;},
+      clearContent:()=>{delete cells.J1;delete cells.K1;},
+    };
+  }};
+  s.trackerBook_ = () => ({getSheetByName:()=>sheet});
+  s.LockService = {getUserLock:()=>({waitLock(){},releaseLock(){}})};
+  s.SpreadsheetApp = {flush(){}};
+  s.ScriptApp = {
+    getProjectTriggers:()=>triggers.slice(),
+    deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),
+    newTrigger(name) {
+      return {
+        getHandlerFunction:()=>name, timeBased(){return this;},
+        atHour(h){this.hour=h;return this;},
+        everyDays(days){assert.equal(days,1);return this;},
+        inTimezone(zone){assert.equal(zone,"Europe/London");return this;},
+        create(){triggers.push(this);return this;},
+      };
+    },
+  };
+  s.installPriceSchedule();
+  s.installPriceSchedule();
+  assert.deepEqual(triggers.slice(1).map(t=>t.hour),[6,18]);
+  assert.ok(cells.K1);
+  s.removePriceSchedule();
+  assert.deepEqual(triggers,[unrelated]);
+  assert.equal(cells.K1,undefined);
+  triggers.push({getHandlerFunction:()=> "refreshTracker"});
+  assert.throws(()=>s.installPriceSchedule(),/existing refresh triggers/);
+});

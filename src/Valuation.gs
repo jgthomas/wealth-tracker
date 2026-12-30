@@ -34,6 +34,7 @@ function updateTracker_(mode) {
       index.set(key, i);
     });
     const changes = [];
+    let hasPrices = false;
     if (mode !== 'stored') {
       const quotes = marketPrices_(funds, mode);
       if (mode === 'all') {
@@ -49,6 +50,7 @@ function updateTracker_(mode) {
             denomination: 'GBX', priceGBP: pension.bidGBP});
         }
       }
+      hasPrices = quotes.length > 0;
       for (const q of quotes) {
         const key = q.symbol + '/' + q.priceDate;
         const i = index.has(key) ? index.get(key) : prices.length;
@@ -71,6 +73,7 @@ function updateTracker_(mode) {
     }
     const output = book.getSheetByName('Current') || book.insertSheet('Current');
     const oldLength = output.getLastRow();
+    refreshSummary_(view[0], output.getRange(1, 1, 1, width).getValues()[0], mode, hasPrices, new Date());
     output.getRange(1, 1, view.length, width).setValues(view);
     if (oldLength > view.length) output.getRange(view.length + 1, 1, oldLength - view.length, width).clearContent();
     output.setFrozenRows(2);

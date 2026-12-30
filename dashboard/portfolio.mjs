@@ -15,6 +15,10 @@ function number(text) {
 }
 
 export function parseCurrent(text) {
+  return parseSnapshot(text).rows;
+}
+
+export function parseSnapshot(text) {
   const csv = Papa.parse(text, { delimiter: ",", skipEmptyLines: "greedy" });
   const header = csv.data.findIndex(
     (line) =>
@@ -24,7 +28,7 @@ export function parseCurrent(text) {
   if (csv.errors.length || header < 0 || header === csv.data.length - 1)
     throw Error("Select a CSV exported from the Current sheet.");
   const columns = csv.data[header];
-  return csv.data.slice(header + 1).map((line) => {
+  const rows = csv.data.slice(header + 1).map((line) => {
     const [
       provider,
       type,
@@ -75,6 +79,12 @@ export function parseCurrent(text) {
       status,
     };
   });
+  const summary = csv.data[header - 1] || [];
+  return { rows, refresh: {
+    full: summary[4] === "Full refresh" ? summary[5] : "",
+    etfs: summary[6] === "ETF refresh" ? summary[7] : "",
+    since: summary[9] === "Schedule since" ? summary[10] : "",
+  }};
 }
 
 export function groups(key, items) {

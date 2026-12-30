@@ -1,5 +1,6 @@
 import { annualFees, feeSavings } from "./fees.mjs";
-import { parseCurrent, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
+import { refreshStatus } from "./freshness.mjs";
+import { parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
 import Papa from "papaparse";
 import {
@@ -368,6 +369,18 @@ if (hosted) {
   $("#updated").textContent = "Loading…";
 }
 
+let lastRefresh;
+function showRefreshStatus() {
+  const label = $("#price-refresh");
+  if (!label || !lastRefresh) return;
+  const { last, overdue } = refreshStatus(lastRefresh);
+  const warning = overdue.length ? " · " + overdue.join(" and ") + " refresh overdue" : "";
+  label.hidden = !last && !overdue.length && !hosted;
+  label.textContent = (last ? "Prices last checked " + last : "Price check time unavailable") + warning;
+  label.classList.toggle("overdue", !!overdue.length);
+}
+setInterval(showRefreshStatus, 60000);
+
 async function load(next, refresh = false) {
   $("#refresh").disabled = true;
   $("#error").hidden = true;
@@ -400,7 +413,10 @@ async function load(next, refresh = false) {
     } else {
       text = await (await fetch("/sample.csv", { cache: "no-store" })).text();
     }
-    allRows = parseCurrent(text);
+    const snapshot = parseSnapshot(text);
+    allRows = snapshot.rows;
+    lastRefresh = snapshot.refresh;
+    showRefreshStatus();
     source = next;
     $("#source").textContent = file
       ? "Local CSV"
