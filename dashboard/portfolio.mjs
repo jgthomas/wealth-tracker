@@ -54,6 +54,7 @@ export function parseSnapshot(text) {
   }
   const start = columns.indexOf("Cash ID");
   for (const line of csv.data.slice(header + 1)) {
+    if (!line.slice(0, 28).some(Boolean)) continue;
     if (start >= 0) {
       const block = line.slice(start, start + 6).map(cell => cell.trim());
       if (block.some(Boolean)) {
@@ -117,7 +118,7 @@ export function parseSnapshot(text) {
   const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
   const monthlyExpenses = expenses?.trim() ? number(expenses) : null;
   const house = parseHouse(summary);
-  return { rows, cash, house, crypto: parseCrypto(summary, columns), monthlyExpenses, refresh: {
+  return { rows, cash, house, crypto: parseCrypto(summary, csv.data.slice(header)), monthlyExpenses, refresh: {
     full: summary[4] === "Full refresh" ? summary[5] : "",
     etfs: summary[6] === "ETF refresh" ? summary[7] : "",
     since: summary[9] === "Schedule since" ? summary[10] : "",
@@ -210,17 +211,58 @@ export function houseEquity(house, owner = "") {
   return house.owners.includes(owner) ? house.equity / 2 : null;
 }
 
-function parseCrypto(summary, columns) {
+// Sheets sends unformatted small quantities in scientific notation.
+function cryptoNumber(text) {
+  if (/^\d+(?:\.\d+)?e-\d+$/i.test(text) && +text > 0) return +text;
+  return number(text);
+}
+
+function parseCrypto(summary, lines) {
   if (summary[28] !== "Crypto owner") return null;
-  const [owner, base, units, token, staked, market, tokenMarket, rate, stamp, status] =
-    Array.from({length: 10}, (_, i) => columns[28+i]?.trim() || "");
-  if (!units && !staked) return null;
-  if (!owner || !base || !token || base === token || !units || !staked ||
-      !Number.isFinite(Date.parse(stamp)) || ![market, tokenMarket, rate].every(x => x && number(x) > 0))
-    return { owner, error: true };
-  const assets = [[base, units, market], [token, staked, tokenMarket]].map(([symbol, count, price]) =>
-    ({ symbol, units: number(count), price: number(price), value: number(count) * number(price) }));
-  const redeemed = assets[1].units * number(rate);
-  return { owner, assets, stamp, status, rate: number(rate), value: sum(assets),
-    redeemed, equivalent: assets[0].units + redeemed };
+  let records = lines.map(line => line.slice(28, 38)).filter(row => row.some(Boolean));
+  // The original single-pair export stored both balances beside the investment headers.
+  if (summary[29] === "Base" && records.length) {
+    const [owner, base, units, token, staked, price, tokenPrice, rate, stamp, status] = records[0];
+    records = [
+      [owner, base, units, base, price, "", stamp, status],
+      [owner, token, staked, token, tokenPrice, "", stamp, status, base, rate],
+    ];
+  }
+  if (!records.length) return null;
+  return records.map(row => {
+    const [owner, symbol, units, id, price, , stamp, status, target, rate] = row.map(s => s.trim());
+    try {
+      if (!owner || !symbol || !id || !Number.isFinite(Date.parse(stamp)) || !(cryptoNumber(price) > 0))
+        return {owner, error:true};
+      return {owner, symbol, id, units:cryptoNumber(units), price:cryptoNumber(price), stamp, status,
+        target, rate:rate ? cryptoNumber(rate) : null};
+    } catch {
+      return {owner, error:true};
+    }
+  });
+}
+
+export function cryptoForOwner(records, owner = "") {
+  const selected = records.filter(row => !owner || row.owner === owner);
+  if (!selected.length) return null;
+  const byId = new Map();
+  const seen = new Set();
+  for (const row of selected) {
+    const key = JSON.stringify([row.owner, row.id]);
+    const asset = byId.get(row.id);
+    if (row.error || seen.has(key) || (asset && (asset.price !== row.price || asset.symbol !== row.symbol)))
+      return {error:true};
+    seen.add(key);
+    if (asset) asset.units += row.units;
+    else byId.set(row.id, {...row});
+  }
+  const assets = [...byId.values()].map(a => ({...a, value:a.price * a.units}));
+  const token = assets.find(a => a.target && a.units > 0);
+  const base = assets.find(a => a.symbol === token?.target);
+  const redeemed = token?.rate ? token.units * token.rate : null;
+  return {
+    assets, value:sum(assets), stamp:selected.map(a => a.stamp).sort()[0],
+    failed:selected.some(a => a.status !== "OK" && a.status !== "Redemption unavailable"),
+    token, redeemed, equivalent:redeemed === null ? null : (base?.units ?? 0) + redeemed,
+  };
 }

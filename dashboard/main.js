@@ -1,6 +1,6 @@
 import { annualFees, feeSavings } from "./fees.mjs";
 import { refreshStatus } from "./freshness.mjs";
-import { houseEquity, cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
+import { cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
 import Papa from "papaparse";
 import {
@@ -290,8 +290,8 @@ let house = null;
 let cryptoBalance = null;
 let section = "Investments";
 function renderCrypto() {
-  const data = cryptoBalance;
-  const tracked = !owner || owner === data.owner;
+  const data = cryptoForOwner(cryptoBalance, owner);
+  const tracked = Boolean(data);
   $("h1").textContent = owner ? owner + "’s crypto" : "Crypto overview";
   $("#overview").hidden = tracked && data.error === true;
   const status = $("#price-refresh");
@@ -313,11 +313,11 @@ function renderCrypto() {
     cashPanel.innerHTML = '<div class="cash-placeholder">Check crypto units and prices in Sheets</div>';
     return;
   }
-  const [base, token] = data.assets.map(item => escape(item.symbol));
+  const base = data.token ? escape(data.token.target) : "";
   const quantity = n => hidden ? "••••" : n.toLocaleString("en-GB", {maximumFractionDigits: 8});
   const sample = !cloudflare && !source;
   const age = Date.now() - Date.parse(data.stamp);
-  const warning = data.status !== "OK" ? "Refresh failed · " : age > 5400000 || age < -60000 ? "Stale prices · " : "";
+  const warning = data.failed ? "Refresh failed · " : age > 5400000 || age < -60000 ? "Stale prices · " : "";
   status.classList.toggle("overdue", !sample && !!warning);
   status.textContent = sample ? "Illustrative prices" : warning + "Prices dated " +
     new Date(data.stamp).toLocaleString("en-GB", {dateStyle:"medium", timeStyle:"short"});
@@ -327,11 +327,11 @@ function renderCrypto() {
     <tbody>${data.assets.map(item => `<tr><th scope="row">${escape(item.symbol)}</th>
       <td>${quantity(item.units)}</td><td>${money(item.price)}</td><td>${money(item.value)}</td></tr>`).join("")}</tbody></table>
     <small>Market prices via <a href="https://www.coingecko.com/" rel="noreferrer">CoinGecko</a></small></section>
-    <section><h2>${base} after redemption</h2><div class="coverage">
-      <div>${base} per ${token}<b>${quantity(data.rate)}</b></div>
-      <div>From ${token}<b>${quantity(data.redeemed)} ${base}</b></div>
+    ${!data.token ? "" : !data.token.rate ? '<section><h2>Redemption rate unavailable</h2></section>' : `<section><h2>${base} after redemption</h2><div class="coverage">
+      <div>${base} per ${escape(data.token.symbol)}<b>${quantity(data.token.rate)}</b></div>
+      <div>From ${escape(data.token.symbol)}<b>${quantity(data.redeemed)} ${base}</b></div>
       <div>Total including ${base} held<b>${quantity(data.equivalent)} ${base}</b></div>
-    </div></section>`;
+    </div></section>`}`;
   icons();
 }
 

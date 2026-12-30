@@ -28,11 +28,12 @@ function trackerEdited(event) {
   const range = event.range;
   const sheet = range.getSheet();
   const name = sheet.getName();
-  const width = new Map([['Cash', 6], ['Owners', 4], ['Holdings', 4], ['Balances', 4], ['Fees', 7]]).get(name);
+  const width = new Map([['Crypto', 4], ['Cash', 6], ['Owners', 4], ['Holdings', 4], ['Balances', 4], ['Fees', 7]]).get(name);
   const expenseEdit = name === 'Cash' && range.getColumn() <= 8 && range.getLastColumn() >= 8 &&
     range.getRow() <= 2 && range.getLastRow() >= 2;
   if (!width || range.getLastRow() < 2 || (range.getColumn() > width && !expenseEdit)) return;
   if (event.source.getId() !== trackerBook_().getId()) return;
+  if (name === 'Crypto') return updateCrypto_('edit');
   if (name === 'Cash') return updateCash_(true);
 
   // An appended row may arrive one cell at a time. A zero is a complete value.
