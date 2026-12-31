@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import Papa from "papaparse";
 import { appsScript } from "./apps-script.mjs";
-import { parseSnapshot, portfolio } from "../dashboard/portfolio.mjs";
+import { parseSnapshotRows, parseSnapshot, portfolio } from "../dashboard/portfolio.mjs";
 import { annualFees } from "../dashboard/fees.mjs";
 
 const factsheet = readFileSync(new URL("./fixtures/factsheet.html", import.meta.url), "utf8");
@@ -216,7 +216,7 @@ function dashboard(rows, formatted) {
     }
   }
   // The deployed UI currently converts the Sheets API arrays to CSV too.
-  return parseSnapshot(Papa.unparse(values), { raw: !formatted }).rows;
+  return (formatted ? parseSnapshot(Papa.unparse(values)) : parseSnapshotRows(values)).rows;
 }
 
 test("provider responses through persisted Prices and Current to both dashboard inputs", () => {
@@ -365,7 +365,7 @@ test("a first failed quote withholds the affected total while other owners remai
   app.UrlFetchApp.fetch = (url, options) =>
     url.includes("fidelity") ? response({}, 429) : fetch(url, options);
   app.refreshTracker();
-  const snapshot = parseSnapshot(Papa.unparse(data.Current), { raw: true });
+  const snapshot = parseSnapshotRows(data.Current);
   assert.equal(portfolio(snapshot.rows).total, null);
   assert.equal(portfolio(snapshot.rows, "Alex").total, 4614);
   assert.equal(portfolio(snapshot.rows, "Robin").total, null);

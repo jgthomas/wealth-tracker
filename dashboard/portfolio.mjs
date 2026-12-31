@@ -55,15 +55,31 @@ export function parseCurrent(text) {
 
 export function parseSnapshot(text, {raw = false} = {}) {
   const csv = Papa.parse(text, { delimiter: ",", skipEmptyLines: "greedy" });
-  const header = csv.data.findIndex(
+  if (csv.errors.length) throw Error("Select a CSV exported from the Current sheet.");
+  return parseSnapshotRows(csv.data, { raw });
+}
+
+// Sheets returns ragged arrays with numeric and boolean cells. Normalise only
+// the cell representation used for text checks, never the row delimiters.
+export function parseSnapshotRows(input, { raw = true } = {}) {
+  if (!Array.isArray(input)) throw Error("Expected rows from Current.");
+  const data = input.map(row => {
+    if (!Array.isArray(row)) throw Error("Invalid row in Current.");
+    return Array.from(row, cell => {
+      if (cell == null) return "";
+      if (typeof cell === "string" || typeof cell === "boolean" || Number.isFinite(cell)) return String(cell);
+      throw Error("Invalid cell in Current.");
+    });
+  });
+  const header = data.findIndex(
     (line) =>
       line.slice(0, 9).join("|") ===
       "Provider|Account|Portfolio|Investment|Units|Price date|Unit price|Value|Status",
   );
-  if (csv.errors.length || header < 0 || header === csv.data.length - 1)
+  if (header < 0 || header === data.length - 1)
     throw Error("Select a CSV exported from the Current sheet.");
-  const columns = csv.data[header];
-  const summary = csv.data[header - 1] || [];
+  const columns = data[header];
+  const summary = data[header - 1] || [];
   const quality = readQuality(summary, columns);
   const partial = summary[0] === "Partial value";
   if (partial && !quality) throw Error("Incomplete holding in Current. Check missing prices or units.");
@@ -79,7 +95,7 @@ export function parseSnapshot(text, {raw = false} = {}) {
       date, value: cashAmount(value), platformColour });
   }
   const start = columns.indexOf("Cash ID");
-  for (const line of csv.data.slice(header + 1)) {
+  for (const line of data.slice(header + 1)) {
     if (!line.slice(0, 28).some(Boolean)) continue;
     if (start >= 0) {
       const block = line.slice(start, start + 6).map(cell => cell.trim());
@@ -166,7 +182,7 @@ export function parseSnapshot(text, {raw = false} = {}) {
   const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
   const house = parseHouse(summary, columns);
-  return { rows, cash, house, quality, crypto: parseCrypto(summary, csv.data.slice(header)), monthlyExpenses, refresh: {
+  return { rows, cash, house, quality, crypto: parseCrypto(summary, data.slice(header)), monthlyExpenses, refresh: {
     full: summary[4] === "Full refresh" ? summary[5] : "",
     etfs: summary[6] === "ETF refresh" ? summary[7] : "",
     since: summary[9] === "Schedule since" ? summary[10] : "",

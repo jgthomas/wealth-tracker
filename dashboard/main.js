@@ -1,9 +1,9 @@
 import { annualFees, feeSavings } from "./fees.mjs";
 import { qualityReport, staleMarketDate } from "./quality.mjs";
 import { refreshStatus } from "./freshness.mjs";
-import { cashTotal, cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
+import { cashTotal, cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, parseSnapshotRows, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
-import Papa from "papaparse";
+
 import {
   createIcons,
   Bitcoin,
@@ -597,9 +597,9 @@ async function load(next) {
   $("#error").hidden = true;
   try {
     const file = next?.getFile ? await next.getFile() : next;
-    let text;
+    let snapshot;
     if (file) {
-      text = await file.text();
+      snapshot = parseSnapshot(await file.text());
     } else if (cloudflare) {
       const response = await fetch("/api/portfolio", {
         cache: "no-store",
@@ -611,11 +611,11 @@ async function load(next) {
         return;
       }
       if (!response.ok) throw Error("Unable to load the Current sheet.");
-      text = Papa.unparse(await response.json());
+      snapshot = parseSnapshotRows(await response.json());
     } else {
-      text = await (await fetch("/sample.csv", { cache: "no-store" })).text();
+      snapshot = parseSnapshot(await (await fetch("/sample.csv", { cache: "no-store" })).text());
     }
-    const snapshot = parseSnapshot(text, {raw: cloudflare && !file});
+
     currentSnapshot = snapshot;
     allRows = snapshot.rows;
     cash = snapshot.cash;

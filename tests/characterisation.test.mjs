@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import Papa from "papaparse";
 import {
   parseSnapshot,
+  parseSnapshotRows,
   portfolio,
   cashTotal,
   cashForOwner,
@@ -44,7 +45,7 @@ function profile(snapshot, owner) {
 }
 test("fictional Current valuations and checks stay consistent across sources", () => {
   const expected = JSON.parse(readFileSync(new URL("./fixtures/reference.json", import.meta.url), "utf8"));
-  for (const snapshot of [parseSnapshot(sample), parseSnapshot(Papa.unparse(data), { raw: true })]) {
+  for (const snapshot of [parseSnapshot(sample), parseSnapshotRows(data)]) {
     const actual = ["", "Alex", "Robin", "Sam"].map((owner) => profile(snapshot, owner));
     assert.deepEqual(actual, expected);
   }
@@ -60,4 +61,18 @@ test("incomplete quotes only withhold affected totals and invalid totals fail", 
     ["", "Alex", "Robin", "Sam"].map((owner) => portfolio(snapshot.rows, owner).total),
     [null, null, null, 3672],
   );
+});
+
+test("native Sheets values preserve zero, booleans, precision and quoted text", () => {
+  const rows = data.map((row) => row.map((v) => (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v)));
+  rows[2][14] = false;
+  rows[2][15] = 'Example, "fund"\nname';
+  rows[2][18] = 0;
+  const snapshot = parseSnapshotRows(rows);
+  assert.equal(snapshot.rows[0].showPortfolio, false);
+  assert.equal(snapshot.rows[0].displayName, rows[2][15]);
+  assert.equal(snapshot.rows[0].fees.platform, 0);
+  assert.equal(portfolio(snapshot.rows).total, 51874.5);
+  assert.throws(() => parseSnapshotRows([{}]), /Invalid row/);
+  assert.throws(() => parseSnapshotRows([[{}]]), /Invalid cell/);
 });
