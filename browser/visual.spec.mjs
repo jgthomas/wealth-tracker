@@ -1,5 +1,9 @@
 /* global document */
 import { test, expect } from "@playwright/test";
+test.skip(
+  ({ browserName }) => browserName !== "chromium" || process.platform !== "linux",
+  "Linux Chromium reference images",
+);
 test.use({ locale: "en-GB", timezoneId: "Europe/London", colorScheme: "light" });
 for (const [width, height] of [
   [1280, 860],

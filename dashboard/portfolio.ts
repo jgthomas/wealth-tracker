@@ -1,3 +1,4 @@
+import { column, investmentHeaders, cashHeaders, cryptoHeaders } from "../shared/current.ts";
 import type { Holding, Snapshot, CashAccount, House, Token, CryptoRow } from "../shared/types.ts";
 type Valued = { value: number | null };
 import { readQuality } from "./quality.ts";
@@ -75,16 +76,12 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
       throw Error("Invalid cell in Current.");
     });
   });
-  const header = data.findIndex(
-    (line) =>
-      line.slice(0, 9).join("|") ===
-      "Provider|Account|Portfolio|Investment|Units|Price date|Unit price|Value|Status",
-  );
+  const header = data.findIndex((line) => investmentHeaders.every((name, index) => line[index] === name));
   if (header < 0 || header === data.length - 1) throw Error("Select a CSV exported from the Current sheet.");
   const columns = data[header];
   const summary = data[header - 1] || [];
   const quality = readQuality(summary, columns);
-  const partial = summary[0] === "Partial value";
+  const partial = summary[column.totalLabel] === "Partial value";
   if (partial && !quality) throw Error("Incomplete holding in Current. Check missing prices or units.");
   let roundedRows = 0;
   const cash: CashAccount[] = [];
@@ -110,11 +107,11 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
       platformColour,
     });
   }
-  const start = columns.indexOf("Cash ID");
+  const start = columns.indexOf(cashHeaders[0]);
   for (const line of data.slice(header + 1)) {
-    if (!line.slice(0, 28).some(Boolean)) continue;
+    if (!line.slice(0, column.crypto).some(Boolean)) continue;
     if (start >= 0) {
-      const block = line.slice(start, start + 6).map((cell) => cell.trim());
+      const block = line.slice(start, start + cashHeaders.length).map((cell) => cell.trim());
       if (block.some(Boolean)) {
         const [id, name, owner, day, value, colour] = block;
         if (!name || !day || !value) throw Error("Incomplete cash balance in Current.");
@@ -124,7 +121,7 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
     }
     const [provider, type, portfolio, symbol, units, date, price, value, status] = line;
     const missing = partial && status === "Missing price" && !value && !price && !date;
-    if (!type || (!date && !missing && status !== "Closed") || line.length < 9)
+    if (!type || (!date && !missing && status !== "Closed") || line.length < investmentHeaders.length)
       throw Error("Incomplete holding in CSV.");
     const iso = date ? parseDate(date) : "";
     const field = (name: string) => line[columns.indexOf(name)]?.trim() || "";
@@ -183,18 +180,19 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
   }
   cash.sort((a, b) => b.value - a.value);
   if (partial && !rows.some((r) => r.missing)) throw Error("Incomplete holding in Current.");
-  if (summary[0] === "Total value" || partial) {
-    const roundedSummary = !raw && summary[1]?.trim().startsWith("£");
+  if (summary[column.totalLabel] === "Total value" || partial) {
+    const roundedSummary = !raw && summary[column.total]?.trim().startsWith("£");
     reconcile(
       portfolio(rows.filter((r) => !r.missing)).total!,
-      number(summary[1]),
+      number(summary[column.total]),
       0.005 * (roundedRows + Number(roundedSummary)),
       "Investment total including cash and relief",
     );
-  } else if (raw || summary[0] || summary[1] || summary[2] === "As of") {
+  } else if (raw || summary[column.totalLabel] || summary[column.total] || summary[column.asOf] === "As of") {
     throw Error("Unrecognised Current summary. Check the portfolio total.");
   }
-  const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
+  const expenses =
+    summary[column.expensesLabel] === "Base expenses GBP/month" ? summary[column.expenses] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
   const house = parseHouse(summary, columns);
   return {
@@ -205,9 +203,9 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
     crypto: parseCrypto(summary, data.slice(header)),
     monthlyExpenses,
     refresh: {
-      full: summary[4] === "Full refresh" ? summary[5] : "",
-      etfs: summary[6] === "ETF refresh" ? summary[7] : "",
-      since: summary[9] === "Schedule since" ? summary[10] : "",
+      full: summary[column.fullLabel] === "Full refresh" ? summary[column.full] : "",
+      etfs: summary[column.etfLabel] === "ETF refresh" ? summary[column.etfs] : "",
+      since: summary[column.sinceLabel] === "Schedule since" ? summary[column.since] : "",
     },
   };
 }
@@ -285,12 +283,12 @@ export function cashForOwner(cash: CashAccount[], owner = "") {
 }
 
 function parseHouse(summary: string[], columns: string[]) {
-  if (summary[24] !== "Home equity GBP" || !summary[25]?.trim()) return null;
-  const owners = summary.slice(26, 28).map((name) => name.trim());
+  if (summary[column.houseLabel] !== "Home equity GBP" || !summary[column.equity]?.trim()) return null;
+  const owners = summary.slice(column.owners, column.crypto).map((name) => name.trim());
   if (owners.length !== 2 || owners.some((name) => !name) || owners[0] === owners[1]) return null;
-  const equity = summary[25].trim();
+  const equity = summary[column.equity].trim();
   const amount = equity.startsWith("-") ? -number(equity.slice(1)) : number(equity);
-  const date = summary[38] === "Home equity date" ? columns[38]?.trim() : "";
+  const date = summary[column.houseDate] === "Home equity date" ? columns[column.houseDate]?.trim() : "";
   return { equity: amount, owners, date: date ? parseDate(date) : null };
 }
 
@@ -301,10 +299,12 @@ export function houseEquity(house: House | null, owner = "") {
 }
 
 function parseCrypto(summary: string[], lines: string[][]): CryptoRow[] | null {
-  if (summary[28] !== "Crypto owner") return null;
-  let records = lines.map((line) => line.slice(28, 38)).filter((row) => row.some(Boolean));
+  if (summary[column.crypto] !== cryptoHeaders[0]) return null;
+  let records = lines
+    .map((line) => line.slice(column.crypto, column.houseDate))
+    .filter((row) => row.some(Boolean));
   // The original single-pair export stored both balances beside the investment headers.
-  if (summary[29] === "Base" && records.length) {
+  if (summary[column.legacyBase] === "Base" && records.length) {
     const [owner, base, units, token, staked, price, tokenPrice, rate, stamp, status] = records[0];
     records = [
       [owner, base, units, base, price, "", stamp, status],

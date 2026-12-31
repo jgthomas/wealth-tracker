@@ -1,3 +1,4 @@
+import { currentRange } from "../shared/current.ts";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 
 import type { SheetRows } from "../shared/types.ts";
@@ -101,7 +102,7 @@ async function sheetsToken(credentials: ServiceAccount) {
 async function portfolio(env: Bindings) {
   const token = await sheetsToken(JSON.parse(env.GOOGLE_SERVICE_ACCOUNT));
   const id = encodeURIComponent(env.SPREADSHEET_ID);
-  const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Current!A:AW`);
+  const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${currentRange}`);
   url.searchParams.set("valueRenderOption", "UNFORMATTED_VALUE");
   url.searchParams.set("dateTimeRenderOption", "FORMATTED_STRING");
   const response = await fetch(url, {

@@ -1,3 +1,4 @@
+import { portfolioHeaders, checkHeaders, column } from "../shared/current.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -215,13 +216,17 @@ function dashboard(rows, formatted) {
       for (let i = 18; i < 22; i++) if (row[i] !== "") row[i] = (row[i] * 100).toFixed(6) + "%";
     }
   }
-  // The deployed UI currently converts the Sheets API arrays to CSV too.
+  // Exercise native Sheets values and the separately formatted export.
   return (formatted ? parseSnapshot(Papa.unparse(values)) : parseSnapshotRows(values)).rows;
 }
 
 test("provider responses through persisted Prices and Current to both dashboard inputs", () => {
   const { app, state, data } = tracker();
   app.refreshTracker();
+  assert.deepEqual(data.Current[1].slice(0, portfolioHeaders.length), [...portfolioHeaders]);
+  assert.deepEqual(data.Current[0].slice(column.checks, column.end), [...checkHeaders]);
+  assert.equal(data.Current[0][column.fullLabel], "Full refresh");
+  assert.equal(data.Current[0][column.etfLabel], "ETF refresh");
   assert.deepEqual(state.requests, [
     [monday, "FAKE002"],
     [tuesday, "FAKE002"],

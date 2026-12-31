@@ -18,6 +18,25 @@ Fidelity calendar validation rejects impossible dates before they can roll into 
 - `fees.test.mjs` checks annual charges, minimums, caps, offsets and weighting.
 - `worker/access.test.mjs` uses temporary keys and simulated network responses to check access and the Sheets range.
 
+## Snapshot and visual baselines
+
+`shared/current.ts` defines the Current sheet layout and the Worker read range.
+The contract tests exercise the native Apps Script writers through the VM.
+The cash and house test inspects formulas and supplies example evaluated values.
+Run `npm run typecheck` to check the dashboard, Worker and shared contracts.
+Keep the Apps Script files native and deploy them separately with clasp.
+
+`tests/characterisation.test.mjs` compares both input paths to the pre-migration
+results in `tests/fixtures/reference.json`. Only use the public sample for fixtures.
+
+The local Linux Chromium run includes eight full-page screenshot comparisons.
+Screenshots use the fictional sample, fixed time, light desktop and dark mobile.
+CI runs functional checks only because font and browser builds affect rendering.
+Inspect differences under `test-results/` before updating references. For an
+intentional design change, build both targets and run
+`npx playwright test visual --project=chromium --update-snapshots`.
+Review the resulting images before committing them.
+
 ## Development loop
 
 Run `npm test` during implementation. The fast-check properties use fixed seeds
@@ -25,17 +44,17 @@ and 950 generated examples per run. On failure, keep the seed and shrink path
 from the output to reproduce the example. Add a focused regression test when
 fixing a defect.
 
-Run `npm run check` before pushing. It lints source, checks formatting, runs
+Run `npm run check` before pushing. It checks types, lints source, checks formatting, runs
 the Node suite with coverage, builds both dashboards and exercises them in Chromium.
 Secret scanning remains separate. No Google or Cloudflare access is needed.
 
 - `npm run lint` checks the dashboard, Worker, public Apps Script and Node files.
-  `npm run lint:fix` applies available fixes, so review its diff. Three existing
+  `npm run lint:fix` applies available fixes, so review its diff. Two existing
   findings are recorded in `eslint-suppressions.json` by file and rule. Remove
   entries as they are resolved. Avoid regenerating the baseline for new changes.
-- `npm run format` applies Prettier to tests, tooling, configuration and the
+- `npm run format` applies Prettier to TypeScript, tests, tooling, configuration and the
   workflow. `npm run format:check` verifies these without writing files.
-  Application files and provider fixtures are outside the formatting scope.
+  Native Apps Script files and provider fixtures are outside the formatting scope.
 - `npm run coverage` measures loaded dashboard calculation modules, the Worker
   and public Apps Script files. Each script has its own VM filename and shares
   a context with the others. Initial aggregate floors are 87% lines, 88% branches
@@ -70,7 +89,7 @@ and repeat. The next run replaces the report.
 ## GitHub Actions
 
 Pushes, pull requests and manual runs start three parallel jobs for secret
-scanning, lint/format/Node coverage, and dashboard builds with Chromium tests.
+scanning, type checking/lint/format/Node coverage, and dashboard builds with Chromium tests.
 They use read-only repository permissions. The existing production job waits
 for all three and only publishes on enabled pushes to main.
 See the [activation guide](CLOUDFLARE.md#enable-github-deployment-when-ready).

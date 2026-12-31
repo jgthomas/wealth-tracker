@@ -1,3 +1,4 @@
+import { cryptoHeaders, column } from "../shared/current.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -115,7 +116,7 @@ test("setup backs up the pair once, edits reuse prices, and deleted holdings lea
     getMaxColumns: () => 38,
     getLastRow: () => state.current.length,
     getRange: (r, c) =>
-      r === 1 && c === 29
+      r === 1 && c === column.crypto + 1
         ? {
             getValues: () => state.current,
             setValues: (v) => {
@@ -143,6 +144,7 @@ test("setup backs up the pair once, edits reuse prices, and deleted holdings lea
   };
   ctx.updateCrypto_("setup");
   ctx.updateCrypto_("setup");
+  assert.deepEqual([...state.current[0]], [...cryptoHeaders]);
   assert.equal(state.backups, 1);
   assert.equal(state.current[1][5], 2250);
   assert.equal(state.current[2][5], 5125);

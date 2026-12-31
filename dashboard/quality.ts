@@ -1,3 +1,4 @@
+import { column, checkHeaders } from "../shared/current.ts";
 import type { Snapshot, Check } from "../shared/types.ts";
 import { refreshStatus } from "./freshness.ts";
 
@@ -12,8 +13,8 @@ const ukTime = new Intl.DateTimeFormat("en-GB", {
 const showTime = (stamp = "") => (Number.isFinite(Date.parse(stamp)) ? ukTime.format(new Date(stamp)) : "—");
 
 export function readQuality(summary: string[], cells: string[]) {
-  if (summary[39] !== "Investment checks") return null;
-  if (summary[40] !== "Crypto checks") throw Error("Check the quality headings in Current.");
+  if (summary[column.checks] !== checkHeaders[0]) return null;
+  if (summary[column.cryptoChecks] !== checkHeaders[1]) throw Error("Check the quality headings in Current.");
   function checks(index: number) {
     let list;
     try {
@@ -25,9 +26,9 @@ export function readQuality(summary: string[], cells: string[]) {
     return new Map<string, Check>(list.map((check) => [check.id, check]));
   }
   const pending = summary
-    .slice(41, 49)
-    .flatMap((name, i) => (cells[41 + i] ? [{ name, message: cells[41 + i] }] : []));
-  return { investments: checks(39), crypto: checks(40), pending };
+    .slice(column.pending, column.end)
+    .flatMap((name, i) => (cells[column.pending + i] ? [{ name, message: cells[column.pending + i] }] : []));
+  return { investments: checks(column.checks), crypto: checks(column.cryptoChecks), pending };
 }
 
 // Count weekdays strictly after the effective date, through today in London.

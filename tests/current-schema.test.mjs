@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { appsScript } from "./apps-script.mjs";
+import { column, currentRange, cashHeaders, portfolioHeaders } from "../shared/current.ts";
+import { parseSnapshotRows } from "../dashboard/portfolio.ts";
+
+test("Current blocks fit the exact read-only Worker range", () => {
+  assert.equal(currentRange, "Current!A:AW");
+  assert.equal(column.end, 26 + 23);
+  assert.equal(column.expensesLabel, portfolioHeaders.length);
+  assert.equal(column.owners + 2, column.crypto);
+});
+
+// Capture the real writers' destinations and values. Do not simulate formula evaluation.
+function workbook() {
+  const ctx = appsScript();
+  const chain = new Proxy({}, { get: () => () => chain });
+  const writes = new Map();
+  function range(ref) {
+    return {
+      isBlank: () => true,
+      getValues: () => [Array(6).fill("")],
+      setValues(values) {
+        writes.set(ref, structuredClone(values));
+        return chain;
+      },
+    };
+  }
+  const output = {
+    getMaxColumns: () => column.end,
+    getLastRow: () => 2,
+    setColumnWidths() {},
+    setColumnWidth() {},
+    getRange(ref, c, h, w) {
+      if (typeof ref === "number") return range([ref, c, h, w].join(","));
+      if (["W1:X1", "Y1:AB1", "AM1:AM2"].includes(ref)) return range(ref);
+      return chain;
+    },
+  };
+  const house = {
+    getLastRow: () => 0,
+    setColumnWidths() {},
+    setFrozenRows() {},
+    getRange(ref) {
+      return ["B2:C2", "D1:D2"].includes(ref) ? range(ref) : chain;
+    },
+  };
+  const cash = {
+    getLastRow: () => 2,
+    getRange: () => ({ isBlank: () => false, getValues: () => [["Base expenses GBP/month"], [125]] }),
+    getDataRange: () => ({
+      getValues: () => [[...cashHeaders], ["c1", "Bank", "Alex", "2024-02-29", 375, "#abcdef"]],
+    }),
+  };
+  ctx.LockService = { getUserLock: () => chain };
+  ctx.SpreadsheetApp = chain;
+  ctx.trackerBook_ = () => ({
+    getSheetByName: (name) => ({ Current: output, Cash: cash, House: house })[name],
+  });
+  ctx.houseOwners_ = () => ["Alex", "Robin"];
+  ctx.tableRows_ = () => [
+    [1, "Alex"],
+    [2, "Robin"],
+  ];
+  return { ctx, writes, output, house, cash };
+}
+
+test("cash and house writers use the expected Current slots without overlapping", () => {
+  const { ctx, writes } = workbook();
+  ctx.setupHouse();
+  ctx.refreshCash();
+  const summary = Array(column.end).fill("");
+  summary.splice(0, 4, "Total value", 0, "As of", "2024-02-29");
+  summary.splice(column.expensesLabel, 2, ...writes.get("W1:X1")[0]);
+  const equity = writes.get("Y1:AB1")[0];
+  assert.deepEqual(equity.slice(2), ["=House!B2", "=House!C2"]);
+  assert.match(equity[1], /House!A2/);
+  summary.splice(column.houseLabel, 4, equity[0], 200, ...writes.get("B2:C2")[0]);
+  const dates = writes.get("AM1:AM2");
+  assert.match(dates[1][0], /House!D2/);
+  summary[column.houseDate] = dates[0][0];
+  const [headers, balance] = writes.get([2, column.expensesLabel + 1, 2, cashHeaders.length].join(","));
+  assert.deepEqual(headers, [...cashHeaders]);
+  const columns = [...portfolioHeaders, ...headers];
+  columns[column.houseDate] = "2024-02-29";
+  const result = parseSnapshotRows([
+    summary,
+    columns,
+    [...Array(portfolioHeaders.length).fill(""), ...balance],
+  ]);
+  assert.equal(result.monthlyExpenses, 125);
+  assert.equal(result.cash[0].value, 375);
+  assert.deepEqual(result.house, { equity: 200, owners: ["Alex", "Robin"], date: "2024-02-29" });
+});
+
+test("writers reject reserved ranges containing unrelated values before overwriting them", () => {
+  for (const [ref, pattern, writer] of [
+    ["W1:X1", /W1:X1/, "refreshCash"],
+    ["Y1:AB1", /Y1:AB1/, "setupHouse"],
+    ["AM1:AM2", /AM1:AM2/, "setupHouse"],
+    [2, /W:AB/, "refreshCash"],
+  ]) {
+    const { ctx, output, writes } = workbook();
+    const getRange = output.getRange;
+    output.getRange = (name, ...args) =>
+      name === ref
+        ? {
+            isBlank: () => false,
+            getValues: () => [["unrelated"]],
+            getCell: () => ({ getValue: () => "unrelated" }),
+          }
+        : getRange(name, ...args);
+    assert.throws(() => ctx[writer](), pattern);
+    assert.equal(writes.size, 0);
+  }
+});
+test("house setup rejects unknown or duplicate owners and incompatible existing columns", () => {
+  const { ctx, house, writes } = workbook();
+  for (const owners of [[], ["Alex", "Alex"], ["Alex", "Unknown"], ["", "Robin"]]) {
+    ctx.houseOwners_ = () => owners;
+    assert.throws(() => ctx.setupHouse(), /two distinct/);
+  }
+  ctx.houseOwners_ = () => ["Alex", "Robin"];
+  house.getLastRow = () => 1;
+  house.getRange = () => ({ getValue: () => "unrelated" });
+  assert.throws(() => ctx.setupHouse(), /House already/);
+  house.getLastRow = () => 0;
+  house.getRange = () => ({ isBlank: () => false, getValue: () => "unrelated" });
+  assert.throws(() => ctx.setupHouse(), /D1:D2/);
+  assert.equal(writes.size, 0);
+});
+
+test("cash checks headers and incomplete edits preserve the previous snapshot", () => {
+  const { ctx, cash, writes } = workbook();
+  const getRange = cash.getRange;
+  cash.getRange = () => ({ isBlank: () => false, getValues: () => [["other"], [1]] });
+  assert.throws(() => ctx.refreshCash(), /H1:H2/);
+  cash.getRange = getRange;
+  cash.getDataRange = () => ({ getValues: () => [["other"]] });
+  assert.throws(() => ctx.refreshCash(), /Cash headers/);
+  const notices = [];
+  const book = ctx.trackerBook_();
+  ctx.trackerBook_ = () => ({ ...book, toast: (m) => notices.push(m) });
+  ctx.pendingEdit_ = (_, name, message) => notices.push([name, message]);
+  cash.getDataRange = () => ({ getValues: () => [cashHeaders, ["c1", "Bank", "Alex", "2024-02-29", ""]] });
+  assert.equal(ctx.updateCash_(true), false);
+  assert.deepEqual(notices, [["Cash", "Complete row 2"], "Complete Cash row 2 to update Current."]);
+  assert.equal(writes.size, 0);
+});
+test("missing Current cannot be silently replaced by either writer", () => {
+  const { ctx } = workbook();
+  ctx.trackerBook_ = () => ({ getSheetByName: () => null });
+  assert.throws(() => ctx.setupHouse(), /Create Current/);
+  assert.throws(() => ctx.refreshCash(), /Create Current/);
+});
