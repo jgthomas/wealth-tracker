@@ -41,7 +41,7 @@ export default [
     ],
     languageOptions: { globals: globals.node },
   },
-  { files: ["dashboard/main.js", "dashboard/*.mjs"], languageOptions: { globals: globals.browser } },
+  { files: ["dashboard/main.ts", "dashboard/*.mjs"], languageOptions: { globals: globals.browser } },
   { files: ["worker/index.ts"], languageOptions: { globals: globals.serviceworker } },
   {
     files: ["src/*.gs"],

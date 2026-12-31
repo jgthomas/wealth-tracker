@@ -212,7 +212,7 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
   };
 }
 
-export function groups(key: "account" | "provider" | "symbol", items: Holding[]) {
+export function groups(key: "account" | "provider" | "symbol" | "type", items: Holding[]) {
   const map = new Map<string, Holding[]>();
   for (const row of items) {
     const name = key === "account" ? row.accountId || JSON.stringify([row.provider, row.type]) : row[key];

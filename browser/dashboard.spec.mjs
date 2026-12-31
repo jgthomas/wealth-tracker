@@ -71,3 +71,18 @@ test("missing prices withhold affected totals while older quotes remain visible"
   await expect(page.locator("#total")).toBeVisible();
   await expect(page.locator("#total")).toHaveText("£3,672.00");
 });
+
+test("fee details reopen after changing owner and privacy", async ({ page }) => {
+  await page.goto("/");
+  const button = page.locator("#fees .fee-row button").first();
+  const detail = page.locator("#fees .fee-detail").first();
+  await button.click();
+  await expect(detail).toBeVisible();
+  await page.locator("#owners").getByText("Alex").click();
+  await page.locator("#privacy").click();
+  await button.click();
+  await expect(detail).toBeVisible();
+  await expect(detail).not.toContainText("£");
+  await button.click();
+  await expect(detail).toBeHidden();
+});

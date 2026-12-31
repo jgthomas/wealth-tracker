@@ -1,9 +1,4 @@
 {
-  "dashboard/main.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/RoyalLondon.gs": {
     "preserve-caught-error": {
       "count": 1
