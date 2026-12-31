@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import Papa from "papaparse";
 import { appsScript } from "./apps-script.mjs";
-import { cryptoForOwner, parseSnapshot } from "../dashboard/portfolio.mjs";
+import { cryptoForOwner, parseSnapshot } from "../dashboard/portfolio.ts";
 
 const csv = readFileSync(new URL("../dashboard/public/sample.csv", import.meta.url), "utf8");
 const pair = { base: "LUM", token: "sLUM", ids: ["lumen", "staked-lumen"] };

@@ -55,7 +55,7 @@ Run a focused check after editing a calculation and its tests. Examples follow.
 
 ```sh
 npm run mutate -- src/CurrentFunds.gs:29-29
-npm run mutate -- dashboard/fees.mjs
+npm run mutate -- dashboard/fees.ts
 ```
 
 Without a target the command checks the entire CurrentFunds module. Check line

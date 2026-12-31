@@ -1,7 +1,7 @@
-import { annualFees, feeSavings } from "./fees.mjs";
-import { qualityReport, staleMarketDate } from "./quality.mjs";
-import { refreshStatus } from "./freshness.mjs";
-import { cashTotal, cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, parseSnapshotRows, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
+import { annualFees, feeSavings } from "./fees.ts";
+import { qualityReport, staleMarketDate } from "./quality.ts";
+import { refreshStatus } from "./freshness.ts";
+import { cashTotal, cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, parseSnapshotRows, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.ts";
 import "@fontsource-variable/dm-sans";
 
 import {

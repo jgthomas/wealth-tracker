@@ -11,9 +11,9 @@ import {
   cashCoverage,
   houseEquity,
   cryptoForOwner,
-} from "../dashboard/portfolio.mjs";
-import { annualFees, feeSavings } from "../dashboard/fees.mjs";
-import { qualityReport } from "../dashboard/quality.mjs";
+} from "../dashboard/portfolio.ts";
+import { annualFees, feeSavings } from "../dashboard/fees.ts";
+import { qualityReport } from "../dashboard/quality.ts";
 
 const sample = readFileSync(new URL("../dashboard/public/sample.csv", import.meta.url), "utf8");
 const data = Papa.parse(sample, { skipEmptyLines: true }).data;

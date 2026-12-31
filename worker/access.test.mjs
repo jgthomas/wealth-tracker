@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, exportJWK, exportPKCS8, SignJWT } from "jose";
 import Papa from "papaparse";
-import { parseSnapshot, cashForOwner, cashCoverage, sum } from "../dashboard/portfolio.mjs";
+import { parseSnapshot, cashForOwner, cashCoverage, sum } from "../dashboard/portfolio.ts";
 import worker from "./index.mjs";
 
 test("Access protects every route and only the Current range is read", async (t) => {

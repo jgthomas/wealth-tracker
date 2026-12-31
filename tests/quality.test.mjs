@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appsScript } from "./apps-script.mjs";
-import { qualityReport, staleMarketDate, readQuality } from "../dashboard/quality.mjs";
+import { qualityReport, staleMarketDate, readQuality } from "../dashboard/quality.ts";
 
 test("both directions warn at 10% and quarantine at 25% against the last accepted price", () => {
   const app = appsScript();

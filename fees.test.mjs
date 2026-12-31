@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appsScript } from "./tests/apps-script.mjs";
-import { annualFees, feeRates, feeSavings } from "./dashboard/fees.mjs";
+import { annualFees, feeRates, feeSavings } from "./dashboard/fees.ts";
 
 const append = appsScript().appendFees_;
 const rules = [

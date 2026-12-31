@@ -1,4 +1,4 @@
-import { cryptoForOwner } from "../dashboard/portfolio.mjs";
+import { cryptoForOwner } from "../dashboard/portfolio.ts";
 import * as fc from "fast-check";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,8 +17,8 @@ import {
   sum,
   unitTotal,
   percent,
-} from "../dashboard/portfolio.mjs";
-import { annualFees } from "../dashboard/fees.mjs";
+} from "../dashboard/portfolio.ts";
+import { annualFees } from "../dashboard/fees.ts";
 
 const script = appsScript();
 const today = "2024-02-29";

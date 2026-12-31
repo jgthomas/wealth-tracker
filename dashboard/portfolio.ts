@@ -1,13 +1,15 @@
-import { readQuality } from "./quality.mjs";
+import type { Holding, Snapshot, CashAccount, House, Token, CryptoRow } from "../shared/types.ts";
+type Valued = { value: number | null };
+import { readQuality } from "./quality.ts";
 import Papa from "papaparse";
-import { feeRates } from "./fees.mjs";
+import { feeRates } from "./fees.ts";
 
-export const sum = (items) => items.reduce((total, item) => total + item.value, 0);
-export const unitTotal = (items) => items.reduce((total, item) => total + item.units, 0);
-export const percent = (value, total) => total ? (100 * value) / total : 0;
+export const sum = (items: Valued[]) => items.reduce((total, item) => total + (item.value ?? 0), 0);
+export const unitTotal = (items: Holding[]) => items.reduce((total, item) => total + (item.units ?? 0), 0);
+export const percent = (value: number, total: number) => (total ? (100 * value) / total : 0);
 
 // Unformatted Sheets quantities can use scientific notation for very small amounts.
-function number(text) {
+function number(text: unknown) {
   const input = String(text ?? "").trim();
   if (!/^£?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?(?:e-\d+)?$/i.test(input))
     throw Error("Missing or invalid units, price or valuation. Check the Current sheet.");
@@ -17,7 +19,7 @@ function number(text) {
   return value;
 }
 
-function cashAmount(text) {
+function cashAmount(text: string) {
   const value = number(text);
   const pence = Math.round(value * 100);
   if (!Number.isSafeInteger(pence) || (value > 0 && !pence) || Math.abs(value * 100 - pence) > 1e-6)
@@ -25,21 +27,23 @@ function cashAmount(text) {
   return pence / 100;
 }
 
-export const cashTotal = items =>
-  items.reduce((pence, item) => pence + Math.round(item.value * 100), 0) / 100;
+export const cashTotal = (items: Valued[]) =>
+  items.reduce((pence, item) => pence + Math.round((item.value ?? 0) * 100), 0) / 100;
 
-function reconcile(expected, actual, allowance, label) {
+function reconcile(expected: number, actual: number, allowance: number, label: string) {
   // The raw API retains precision. Only formatted CSV cells incur rounding allowances.
   const noise = Math.max(1, Math.abs(expected), Math.abs(actual)) * 1e-13;
-  if (!Number.isFinite(expected) || !Number.isFinite(actual) || Math.abs(actual - expected) > allowance + noise)
+  if (
+    !Number.isFinite(expected) ||
+    !Number.isFinite(actual) ||
+    Math.abs(actual - expected) > allowance + noise
+  )
     throw Error(label + " does not reconcile. Check the Current sheet.");
 }
 
-function parseDate(date) {
+function parseDate(date: string) {
   const uk = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  const iso = uk
-    ? [uk[3], uk[2].padStart(2, "0"), uk[1].padStart(2, "0")].join("-")
-    : date;
+  const iso = uk ? [uk[3], uk[2].padStart(2, "0"), uk[1].padStart(2, "0")].join("-") : date;
   if (
     !/^\d{4}-\d\d-\d\d$/.test(iso) ||
     !Number.isFinite(Date.parse(iso)) ||
@@ -49,23 +53,23 @@ function parseDate(date) {
   return iso;
 }
 
-export function parseCurrent(text) {
+export function parseCurrent(text: string) {
   return parseSnapshot(text).rows;
 }
 
-export function parseSnapshot(text, {raw = false} = {}) {
-  const csv = Papa.parse(text, { delimiter: ",", skipEmptyLines: "greedy" });
+export function parseSnapshot(text: string, { raw = false } = {}) {
+  const csv = Papa.parse<string[]>(text, { delimiter: ",", skipEmptyLines: "greedy" });
   if (csv.errors.length) throw Error("Select a CSV exported from the Current sheet.");
   return parseSnapshotRows(csv.data, { raw });
 }
 
 // Sheets returns ragged arrays with numeric and boolean cells. Normalise only
 // the cell representation used for text checks, never the row delimiters.
-export function parseSnapshotRows(input, { raw = true } = {}) {
+export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot {
   if (!Array.isArray(input)) throw Error("Expected rows from Current.");
-  const data = input.map(row => {
+  const data = input.map((row) => {
     if (!Array.isArray(row)) throw Error("Invalid row in Current.");
-    return Array.from(row, cell => {
+    return Array.from(row, (cell) => {
       if (cell == null) return "";
       if (typeof cell === "string" || typeof cell === "boolean" || Number.isFinite(cell)) return String(cell);
       throw Error("Invalid cell in Current.");
@@ -76,29 +80,41 @@ export function parseSnapshotRows(input, { raw = true } = {}) {
       line.slice(0, 9).join("|") ===
       "Provider|Account|Portfolio|Investment|Units|Price date|Unit price|Value|Status",
   );
-  if (header < 0 || header === data.length - 1)
-    throw Error("Select a CSV exported from the Current sheet.");
+  if (header < 0 || header === data.length - 1) throw Error("Select a CSV exported from the Current sheet.");
   const columns = data[header];
   const summary = data[header - 1] || [];
   const quality = readQuality(summary, columns);
   const partial = summary[0] === "Partial value";
   if (partial && !quality) throw Error("Incomplete holding in Current. Check missing prices or units.");
   let roundedRows = 0;
-  const cash = [];
+  const cash: CashAccount[] = [];
   const ids = new Set();
-  const rows = [];
-  function addCash(accountId, name, owner, date, value, platformColour) {
+  const rows: Holding[] = [];
+  function addCash(
+    accountId: string,
+    name: string,
+    owner: string,
+    date: string,
+    value: string,
+    platformColour: string,
+  ) {
     if (!accountId || ids.has(accountId) || !name.trim())
       throw Error("Missing or duplicate cash account in Current.");
     ids.add(accountId);
-    cash.push({ accountId, name: name.trim(), owner: owner || "Family",
-      date, value: cashAmount(value), platformColour });
+    cash.push({
+      accountId,
+      name: name.trim(),
+      owner: owner || "Family",
+      date,
+      value: cashAmount(value),
+      platformColour,
+    });
   }
   const start = columns.indexOf("Cash ID");
   for (const line of data.slice(header + 1)) {
     if (!line.slice(0, 28).some(Boolean)) continue;
     if (start >= 0) {
-      const block = line.slice(start, start + 6).map(cell => cell.trim());
+      const block = line.slice(start, start + 6).map((cell) => cell.trim());
       if (block.some(Boolean)) {
         const [id, name, owner, day, value, colour] = block;
         if (!name || !day || !value) throw Error("Incomplete cash balance in Current.");
@@ -106,22 +122,12 @@ export function parseSnapshotRows(input, { raw = true } = {}) {
       }
       if (!line.slice(0, start).some(Boolean)) continue;
     }
-    const [
-      provider,
-      type,
-      portfolio,
-      symbol,
-      units,
-      date,
-      price,
-      value,
-      status,
-    ] = line;
+    const [provider, type, portfolio, symbol, units, date, price, value, status] = line;
     const missing = partial && status === "Missing price" && !value && !price && !date;
     if (!type || (!date && !missing && status !== "Closed") || line.length < 9)
       throw Error("Incomplete holding in CSV.");
     const iso = date ? parseDate(date) : "";
-    const field = (name) => line[columns.indexOf(name)]?.trim() || "";
+    const field = (name: string) => line[columns.indexOf(name)]?.trim() || "";
     const category = field("Asset category") || "Investment";
     if (category === "Cash") {
       const accountId = field("Account ID");
@@ -142,12 +148,17 @@ export function parseSnapshotRows(input, { raw = true } = {}) {
         throw Error("Invalid price or closed position for " + symbol);
       const roundedPrice = !raw && price.trim().startsWith("£");
       const formatted = roundedPrice || (!raw && value.trim().startsWith("£"));
-      const allowance = closed ? 0 : (formatted ? 0.005 : 0) + (roundedPrice ? quantity * 0.0000005 : 0);
-      reconcile(closed ? 0 : quantity * unitPrice, amount, allowance, provider + " / " + symbol + " valuation");
+      const allowance = closed ? 0 : (formatted ? 0.005 : 0) + (roundedPrice ? quantity! * 0.0000005 : 0);
+      reconcile(
+        closed ? 0 : quantity! * unitPrice!,
+        amount!,
+        allowance,
+        provider + " / " + symbol + " valuation",
+      );
       if (formatted && !closed) roundedRows++;
     }
     rows.push({
-      ...(missing ? {missing:true} : {}),
+      ...(missing ? { missing: true } : {}),
       fees: feeRates(field),
       owner: field("Owner") || "Unassigned",
       theme: field("Theme"),
@@ -171,33 +182,42 @@ export function parseSnapshotRows(input, { raw = true } = {}) {
     });
   }
   cash.sort((a, b) => b.value - a.value);
-  if (partial && !rows.some(r => r.missing)) throw Error("Incomplete holding in Current.");
+  if (partial && !rows.some((r) => r.missing)) throw Error("Incomplete holding in Current.");
   if (summary[0] === "Total value" || partial) {
     const roundedSummary = !raw && summary[1]?.trim().startsWith("£");
-    reconcile(portfolio(rows.filter(r => !r.missing)).total, number(summary[1]),
-      0.005 * (roundedRows + Number(roundedSummary)), "Investment total including cash and relief");
+    reconcile(
+      portfolio(rows.filter((r) => !r.missing)).total!,
+      number(summary[1]),
+      0.005 * (roundedRows + Number(roundedSummary)),
+      "Investment total including cash and relief",
+    );
   } else if (raw || summary[0] || summary[1] || summary[2] === "As of") {
     throw Error("Unrecognised Current summary. Check the portfolio total.");
   }
   const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
   const house = parseHouse(summary, columns);
-  return { rows, cash, house, quality, crypto: parseCrypto(summary, data.slice(header)), monthlyExpenses, refresh: {
-    full: summary[4] === "Full refresh" ? summary[5] : "",
-    etfs: summary[6] === "ETF refresh" ? summary[7] : "",
-    since: summary[9] === "Schedule since" ? summary[10] : "",
-  }};
+  return {
+    rows,
+    cash,
+    house,
+    quality,
+    crypto: parseCrypto(summary, data.slice(header)),
+    monthlyExpenses,
+    refresh: {
+      full: summary[4] === "Full refresh" ? summary[5] : "",
+      etfs: summary[6] === "ETF refresh" ? summary[7] : "",
+      since: summary[9] === "Schedule since" ? summary[10] : "",
+    },
+  };
 }
 
-export function groups(key, items) {
-  const map = new Map();
+export function groups(key: "account" | "provider" | "symbol", items: Holding[]) {
+  const map = new Map<string, Holding[]>();
   for (const row of items) {
-    const name =
-      key === "account"
-        ? row.accountId || JSON.stringify([row.provider, row.type])
-        : row[key];
+    const name = key === "account" ? row.accountId || JSON.stringify([row.provider, row.type]) : row[key];
     if (!map.has(name)) map.set(name, []);
-    map.get(name).push(row);
+    map.get(name)!.push(row);
   }
   return Array.from(map, ([name, items]) => ({
     name,
@@ -206,7 +226,7 @@ export function groups(key, items) {
   })).sort((a, b) => b.value - a.value);
 }
 
-export function accountSplit(rows) {
+export function accountSplit(rows: Holding[]) {
   const pensions = { label: "Pension", colour: "#292933", value: 0 };
   const isas = {
     label: "ISA",
@@ -217,19 +237,19 @@ export function accountSplit(rows) {
   for (const row of rows) {
     const wrapper = row.wrapper || row.type;
     if (["Pension", "SIPP", "Workplace pension"].includes(wrapper)) {
-      pensions.value += row.value;
+      pensions.value += row.value ?? 0;
     } else if (/\bISA$/i.test(wrapper.trim())) {
-      isas.value += row.value;
+      isas.value += row.value ?? 0;
     } else {
-      other.value += row.value;
+      other.value += row.value ?? 0;
     }
   }
   return other.value ? [pensions, other, isas] : [pensions, isas];
 }
 
-export function portfolio(allRows, owner = "") {
+export function portfolio(allRows: Holding[], owner = "") {
   // Keep closed positions in the source for owner navigation, never in active totals.
-  const rows = allRows.filter(r => (!owner || r.owner === owner) && (r.manual || r.units !== 0));
+  const rows = allRows.filter((r) => (!owner || r.owner === owner) && (r.manual || r.units !== 0));
   const investments = rows.filter((r) => !r.manual);
   const invested = sum(investments);
   return {
@@ -238,16 +258,19 @@ export function portfolio(allRows, owner = "") {
     accounts: groups("account", rows),
     providers: groups("provider", rows),
     funds: groups("symbol", rows),
-    balances: groups("symbol", rows.filter((r) => r.manual)),
+    balances: groups(
+      "symbol",
+      rows.filter((r) => r.manual),
+    ),
     count: new Set(investments.map((r) => r.symbol)).size,
-    total: rows.some(r => r.missing) ? null : invested + cashTotal(rows.filter(r => r.manual)),
+    total: rows.some((r) => r.missing) ? null : invested + cashTotal(rows.filter((r) => r.manual)),
     invested,
   };
 }
 
 // Divide before rounding down. Half spending can cover an extra whole month.
-export function cashCoverage(total, monthlyExpenses) {
-  const monthlyPence = Math.round(monthlyExpenses * 100);
+export function cashCoverage(total: number, monthlyExpenses: number | null) {
+  const monthlyPence = Math.round(Number(monthlyExpenses) * 100);
   if (!Number.isFinite(monthlyPence) || monthlyPence <= 0) return null;
   const available = Math.round(total * 100);
   return {
@@ -257,29 +280,29 @@ export function cashCoverage(total, monthlyExpenses) {
 }
 
 // Unassigned and shared accounts contribute only to the combined view.
-export function cashForOwner(cash, owner = "") {
-  return owner ? cash.filter(item => item.owner === owner) : cash;
+export function cashForOwner(cash: CashAccount[], owner = "") {
+  return owner ? cash.filter((item) => item.owner === owner) : cash;
 }
 
-function parseHouse(summary, columns) {
+function parseHouse(summary: string[], columns: string[]) {
   if (summary[24] !== "Home equity GBP" || !summary[25]?.trim()) return null;
-  const owners = summary.slice(26, 28).map(name => name.trim());
-  if (owners.length !== 2 || owners.some(name => !name) || owners[0] === owners[1]) return null;
+  const owners = summary.slice(26, 28).map((name) => name.trim());
+  if (owners.length !== 2 || owners.some((name) => !name) || owners[0] === owners[1]) return null;
   const equity = summary[25].trim();
   const amount = equity.startsWith("-") ? -number(equity.slice(1)) : number(equity);
   const date = summary[38] === "Home equity date" ? columns[38]?.trim() : "";
   return { equity: amount, owners, date: date ? parseDate(date) : null };
 }
 
-export function houseEquity(house, owner = "") {
+export function houseEquity(house: House | null, owner = "") {
   if (!house) return null;
   if (!owner) return house.equity;
   return house.owners.includes(owner) ? house.equity / 2 : null;
 }
 
-function parseCrypto(summary, lines) {
+function parseCrypto(summary: string[], lines: string[][]): CryptoRow[] | null {
   if (summary[28] !== "Crypto owner") return null;
-  let records = lines.map(line => line.slice(28, 38)).filter(row => row.some(Boolean));
+  let records = lines.map((line) => line.slice(28, 38)).filter((row) => row.some(Boolean));
   // The original single-pair export stored both balances beside the investment headers.
   if (summary[29] === "Base" && records.length) {
     const [owner, base, units, token, staked, price, tokenPrice, rate, stamp, status] = records[0];
@@ -289,40 +312,53 @@ function parseCrypto(summary, lines) {
     ];
   }
   if (!records.length) return null;
-  return records.map(row => {
-    const [owner, symbol, units, id, price, , stamp, status, target, rate] = row.map(s => s.trim());
+  return records.map((row) => {
+    const [owner, symbol, units, id, price, , stamp, status, target, rate] = row.map((s) => s.trim());
     try {
       if (!owner || !symbol || !id || !Number.isFinite(Date.parse(stamp)) || !(number(price) > 0))
-        return {owner, id, symbol, error:true};
-      return {owner, symbol, id, units:number(units), price:number(price), stamp, status,
-        target, rate:rate ? number(rate) : null};
+        return { owner, id, symbol, error: true };
+      return {
+        owner,
+        symbol,
+        id,
+        units: number(units),
+        price: number(price),
+        stamp,
+        status,
+        target,
+        rate: rate ? number(rate) : null,
+      };
     } catch {
-      return {owner, id, symbol, error:true};
+      return { owner, id, symbol, error: true };
     }
   });
 }
 
-export function cryptoForOwner(records, owner = "") {
-  const selected = records.filter(row => !owner || row.owner === owner);
+export function cryptoForOwner(records: CryptoRow[], owner = "") {
+  const selected = records.filter((row) => !owner || row.owner === owner);
   if (!selected.length) return null;
-  const byId = new Map();
+  const byId = new Map<string, Token>();
   const seen = new Set();
   for (const row of selected) {
     const key = JSON.stringify([row.owner, row.id]);
     const asset = byId.get(row.id);
     if (row.error || seen.has(key) || (asset && (asset.price !== row.price || asset.symbol !== row.symbol)))
-      return {error:true};
+      return { error: true as const };
     seen.add(key);
     if (asset) asset.units += row.units;
-    else byId.set(row.id, {...row});
+    else byId.set(row.id, { ...row });
   }
-  const assets = [...byId.values()].map(a => ({...a, value:a.price * a.units}));
-  const token = assets.find(a => a.target && a.units > 0);
-  const base = assets.find(a => a.symbol === token?.target);
+  const assets = [...byId.values()].map((a) => ({ ...a, value: a.price * a.units }));
+  const token = assets.find((a) => a.target && a.units > 0);
+  const base = assets.find((a) => a.symbol === token?.target);
   const redeemed = token?.rate ? token.units * token.rate : null;
   return {
-    assets, value:sum(assets), stamp:selected.map(a => a.stamp).sort()[0],
-    failed:selected.some(a => a.status !== "OK" && a.status !== "Redemption unavailable"),
-    token, redeemed, equivalent:redeemed === null ? null : (base?.units ?? 0) + redeemed,
+    assets,
+    value: sum(assets),
+    stamp: selected.map((a) => a.stamp).sort()[0],
+    failed: selected.some((a) => a.status !== "OK" && a.status !== "Redemption unavailable"),
+    token,
+    redeemed,
+    equivalent: redeemed === null ? null : (base?.units ?? 0) + redeemed,
   };
 }

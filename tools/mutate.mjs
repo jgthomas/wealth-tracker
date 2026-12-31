@@ -6,7 +6,7 @@ import { scripts } from "../tests/apps-script.mjs";
 if (process.env.CI) throw Error("Mutation runs are local only");
 const targets = [
   ...scripts.map((s) => "src/" + s + ".gs"),
-  ...["portfolio", "fees", "quality", "freshness"].map((s) => "dashboard/" + s + ".mjs"),
+  ...["portfolio", "fees", "quality", "freshness"].map((s) => "dashboard/" + s + ".ts"),
 ];
 const [selection = "src/CurrentFunds.gs"] = process.argv.slice(2);
 const [file, range] = selection.split(":");
@@ -16,7 +16,14 @@ if (!targets.includes(file) || !/^([^:]+)(:\d+-\d+)?$/.test(selection))
 // Stryker recognises JS extensions. Rename only the isolated copies used by the VM.
 const dir = mkdtempSync(".mutation-");
 try {
-  for (const path of [...targets, "dashboard/public/sample.csv", "fees.test.mjs", "tests", "package.json"]) {
+  for (const path of [
+    ...targets,
+    "shared",
+    "dashboard/public/sample.csv",
+    "fees.test.mjs",
+    "tests",
+    "package.json",
+  ]) {
     cpSync(path, dir + "/" + path, {
       recursive: true,
       filter: (p) =>

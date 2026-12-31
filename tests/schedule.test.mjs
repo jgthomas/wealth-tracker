@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Papa from "papaparse";
 import { appsScript } from "./apps-script.mjs";
-import { parseSnapshot } from "../dashboard/portfolio.mjs";
-import { refreshStatus } from "../dashboard/freshness.mjs";
+import { parseSnapshot } from "../dashboard/portfolio.ts";
+import { refreshStatus } from "../dashboard/freshness.ts";
 
 test("full and ETF timestamps survive recalculation and CSV round trips", () => {
   const script = appsScript();

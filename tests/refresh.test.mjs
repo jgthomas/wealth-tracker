@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import Papa from "papaparse";
 import { appsScript } from "./apps-script.mjs";
-import { parseSnapshotRows, parseSnapshot, portfolio } from "../dashboard/portfolio.mjs";
-import { annualFees } from "../dashboard/fees.mjs";
+import { parseSnapshotRows, parseSnapshot, portfolio } from "../dashboard/portfolio.ts";
+import { annualFees } from "../dashboard/fees.ts";
 
 const factsheet = readFileSync(new URL("./fixtures/factsheet.html", import.meta.url), "utf8");
 const monday = "2024-02-26";
