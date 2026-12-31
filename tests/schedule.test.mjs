@@ -14,7 +14,7 @@ test("full and ETF timestamps survive recalculation and CSV round trips", () => 
   previous.splice(9, 2, "Schedule since", start);
   function run(mode, hasPrices, now) {
     const view = script.valuationRows_([["P","A","Test","ISA"]], [["P","X","2026-01-01",1]],
-      [["X","2026-01-01","","","",3]], "2026-01-02", [], new Map([["X",{}]]), new Map());
+      [["X","2026-01-01",3,"GBP","GBP",3,"Fixture","","MATCH"]], "2026-01-02", [], new Map([["X",{currency:"GBP",denomination:"GBP",source:"Fixture"}]]), new Map());
     script.refreshSummary_(view[0], previous, mode, hasPrices, now);
     previous = view[0];
     return parseSnapshot(Papa.unparse(view)).refresh;
@@ -146,4 +146,23 @@ test("one edit trigger routes linked workbook changes without fetching prices", 
   assert.equal(calls.length, 9);
   edit("Owners", 2, 4, [["A","Alex","blue",1],["B","Robin","racing-green",2],["C","Sam","pink",3]]);
   assert.deepEqual(calls.slice(9), ["stored"]);
+});
+
+test("morning cash rollover and investment refresh run independently and propagate failures", () => {
+  const app = appsScript();
+  const entries = [["C","Bank","Alex","2026-12-31",50,""],["C","Bank","Alex","2027-01-01",90,""]];
+  let day = "2026-12-31", cash, attempts = 0;
+  app.refreshCash = () => { cash = app.latestCash_(entries,day)[0][4]; };
+  app.refreshTracker = () => { attempts++; };
+  app.scheduledFullRefresh();
+  assert.equal(cash,50);
+  day = "2027-01-01";
+  app.refreshTracker = () => { attempts++; throw Error("market unavailable"); };
+  assert.throws(()=>app.scheduledFullRefresh(),/market unavailable/);
+  assert.equal(cash,90);
+  app.refreshCash = () => { throw Error("cash invalid"); };
+  assert.throws(()=>app.scheduledFullRefresh(),/market unavailable.*cash invalid/);
+  app.refreshTracker = () => { attempts++; };
+  assert.throws(()=>app.scheduledFullRefresh(),/cash invalid/);
+  assert.equal(attempts,4);
 });

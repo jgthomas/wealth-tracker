@@ -39,7 +39,7 @@ Reload reads the saved sheet. Run price updates through Apps Script. Future fron
 
 ## Sheet updates
 
-Run `installTrackerEditTrigger()` once as the workbook owner. Complete edits in Owners, Holdings, Balances and Fees recalculate Current using stored prices. Cash edits update columns W to AB independently. Run `refreshCash()` to rebuild that block manually. Reload reads the latest saved snapshot.
+Run `installTrackerEditTrigger()` once as the workbook owner. Complete edits in Owners, Holdings, Balances and Fees recalculate Current using stored prices. Cash edits update columns W to AB independently. The scheduled morning job also refreshes cash so future entries become active even if an investment feed fails. Run `refreshCash()` to rebuild that block manually. Reload reads the latest saved snapshot.
 
 Use the exact owner display name in Cash column C. Blank or Family entries appear only in the combined view. Display order has no effect on ownership. Enter optional monthly expenses in Cash H2. The same Current CSV works locally, including older exports without cash columns.
 

@@ -7,8 +7,7 @@ The tests run offline with fictional data. No Google login, Cloudflare credentia
 live price requests or spreadsheet exports are required. The Apps Script harness
 loads only named source files. The default test date is 29 February 2024.
 Use `node --test --test-isolation=none` to see individual assertions when Node reports only file totals.
-The Fidelity invalid-calendar-date case is an executable TODO. Node reports the known
-assertion failure without blocking CI until strict date validation is implemented.
+Fidelity calendar validation rejects impossible dates before they can roll into the next month.
 
 - `tests/portfolio.test.mjs` follows values from dated holdings, prices and balances through Current and CSV to the dashboard totals.
 - `tests/schedule.test.mjs` checks trigger installation, stored timestamps, UK clock changes and overdue warnings.
@@ -37,3 +36,12 @@ gitleaks git --redact --log-opts="--all" .
 Keep private exports and credential files outside the repository. Ignore
 patterns are a backstop for common filenames. Secret scanning cannot reliably
 identify personal data, portfolio details or every credential.
+
+## Financial validation
+
+- Prices are checked on retrieval and when selected for valuation. Original and converted values must be positive. Source, currency and denomination must agree with Instruments. Automated statuses are MATCH, EARLIER_DATE_REVIEW_REQUIRED and FORWARD_DATED (opted-in instruments only). UNCONFIRMED_FORWARD is excluded. STORED is reserved for instruments configured with Stored refresh.
+- GBP must match the original price. GBX is divided by 100 and checked within half the last place of the eight-decimal conversion, capped at 0.1% for very small prices. Comparisons also allow floating-point noise.
+- Preserve unit and price precision through valuation. Sum fees before displaying pounds to two decimal places. Cash, pending relief and monthly expenses use whole pence. Fractional pennies in manual balances are rejected.
+- The dashboard checks each holding against units multiplied by unit price. Raw Sheets values allow floating-point noise only. Current CSV exports can round each monetary value by half a penny and unit prices by half a millionth of a pound per unit (the sheet exports up to six decimal places).
+- Current B1 covers investments and account balances, including pending relief. External cash, crypto and house are separate. The CSV reconciliation allowance is half a penny per rounded investment plus half a penny for the rounded summary. Legacy CSVs without a summary still get row checks. The Cloudflare path requires a complete summary.
+- A failed validation leaves the last successfully loaded dashboard visible with an error. Zero-unit positions stay in the sheet and owner navigation but are excluded from active portfolio groups and counts.

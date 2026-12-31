@@ -64,6 +64,9 @@ function factsheetPrice_(fund) {
   const match = /Last buy\/sell price £([\d.]+) .{0,250}?SEDOL (\w+) ISIN (\w+) Prices updated as at (\d{1,2} [A-Za-z]{3} \d{4}) \| Prices in GBP/.exec(text);
   if (!match || match[2] !== fund.sedol || match[3] !== fund.isin)
     throw Error(fund.id + ' identity or price fields missing');
-  const priceDate = new Date(match[4] + ' 00:00:00 GMT').toISOString().slice(0, 10);
+  const [day, month, year] = match[4].split(' ');
+  const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  const priceDate = [year, String(months.indexOf(month) + 1).padStart(2, '0'), day.padStart(2, '0')].join('-');
+  if (!validDate_(priceDate)) throw Error(fund.id + ' invalid date');
   return {priceDate, amount: match[1]};
 }

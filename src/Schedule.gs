@@ -47,7 +47,16 @@ function removePriceSchedule() {
 }
 
 function scheduledFullRefresh() {
-  refreshTracker();
+  // Both jobs acquire their own lock. A failure must not skip the other job.
+  const failures = [];
+  for (const action of [refreshTracker, refreshCash]) {
+    try {
+      action();
+    } catch (error) {
+      failures.push(action.name + ': ' + error.message);
+    }
+  }
+  if (failures.length) throw Error(failures.join(' | '));
 }
 
 function scheduledEtfRefresh() {

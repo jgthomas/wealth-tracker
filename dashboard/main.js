@@ -1,6 +1,6 @@
 import { annualFees, feeSavings } from "./fees.mjs";
 import { refreshStatus } from "./freshness.mjs";
-import { cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
+import { cashTotal, cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
 import Papa from "papaparse";
 import {
@@ -382,7 +382,7 @@ function renderCash() {
     return;
   }
   const accounts = tracked.filter(item => item.value > 0);
-  const total = sum(accounts);
+  const total = cashTotal(accounts);
   const colour = item => categoryColour("provider", item.accountId, item);
   $("#balances").hidden = true;
   $("#total").textContent = money(total);
@@ -572,7 +572,7 @@ async function load(next) {
     } else {
       text = await (await fetch("/sample.csv", { cache: "no-store" })).text();
     }
-    const snapshot = parseSnapshot(text);
+    const snapshot = parseSnapshot(text, {raw: cloudflare && !file});
     allRows = snapshot.rows;
     cash = snapshot.cash;
     monthlyExpenses = snapshot.monthlyExpenses;
@@ -592,7 +592,8 @@ async function load(next) {
     render();
   } catch (error) {
     if (!allRows.length) $("#updated").textContent = "Unavailable";
-    $("#error").textContent = "Refresh failed. " + error.message;
+    $("#error").textContent = "Refresh failed. " + error.message +
+      (allRows.length ? " Still showing the previous data." : "");
     $("#error").hidden = false;
   } finally {
     if ($("#refresh")) $("#refresh").disabled = false;

@@ -105,8 +105,7 @@ test("Fidelity rejects incorrect identities, denominations, prices, dates and re
     assert.throws(()=>fidelity(html,status),new RegExp("HTTP "+status));
 });
 
-// Known defect. Keep the desired assertion executable until strict parsing lands.
 test("Fidelity rejects 31 February even when the normalised date is in the past",
-  {todo:"Batch 2: validate the original day before JavaScript normalises it"}, () => {
+  () => {
     assert.throws(()=>fidelity(html.replace("26 Feb 2024","31 Feb 2023")),/invalid date/);
   });

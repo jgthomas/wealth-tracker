@@ -51,7 +51,7 @@ function response(body, status = 200) {
 function tracker() {
   const app = appsScript();
   const state = { day:monday, bids:new Map([[monday,"325.50p"]]), requests:[] };
-  const headers = app.trackerHeaders_();
+  const headers = structuredClone(app.trackerHeaders_());
   const data = {
     Accounts: [headers.Accounts,
       ["p1","a1","North","ISA","","u1","ISA"],
@@ -120,7 +120,7 @@ function dashboard(rows, formatted) {
     }
   }
   // The deployed UI currently converts the Sheets API arrays to CSV too.
-  return parseSnapshot(Papa.unparse(values)).rows;
+  return parseSnapshot(Papa.unparse(values), {raw: !formatted}).rows;
 }
 
 test("provider responses through persisted Prices and Current to both dashboard inputs", () => {
@@ -190,4 +190,22 @@ test("forward pension bid is withdrawn, excluded on recalculation, confirmed, th
   state.bids.set(thursday,"332.00p");
   app.refreshTracker();
   assert.deepEqual(pension(),[thursday,3.32,3320,"Current"]);
+});
+
+test("a corrupted provider conversion is rejected before either sheet is overwritten", () => {
+  const {app,data} = tracker();
+  app.refreshTracker();
+  const previous = structuredClone({Prices:data.Prices, Current:data.Current});
+  const fetch = app.marketPrices_;
+  app.marketPrices_ = (funds,mode) => {
+    const quotes = fetch(funds,mode);
+    quotes[0].priceGBP = quotes[0].price;
+    return quotes;
+  };
+  assert.throws(()=>app.refreshTracker(),/GBP conversion mismatch/);
+  assert.deepEqual(data.Prices,previous.Prices);
+  assert.deepEqual(data.Current,previous.Current);
+  data.Prices[1][5] = 1234;
+  assert.throws(()=>app.recalculateTracker(),/GBP conversion mismatch/);
+  assert.deepEqual(data.Current,previous.Current);
 });

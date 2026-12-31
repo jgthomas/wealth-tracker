@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Papa from "papaparse";
 import { appsScript } from "./apps-script.mjs";
-import { houseEquity, cashForOwner, cashCoverage, parseSnapshot, parseCurrent, portfolio, accountSplit, groups, sum, unitTotal, percent } from "../dashboard/portfolio.mjs";
+import { cashTotal, houseEquity, cashForOwner, cashCoverage, parseSnapshot, parseCurrent, portfolio, accountSplit, groups, sum, unitTotal, percent } from "../dashboard/portfolio.mjs";
 import { annualFees } from "../dashboard/fees.mjs";
 
 const script = appsScript();
@@ -15,9 +15,11 @@ const accounts = [
   ["p3", "b", "South", "SIPP", "", "u1", "Pension"],
 ];
 const owners = new Map([["u1", ["u1", "Alex"]], ["u2", ["u2", "Robin"]]]);
-const funds = new Map([["X", { display: "World, Inc." }], ["Y", { forward: true }]]);
+const metadata = {source:"Fixture",currency:"GBP"};
+const funds = new Map([["X", {...metadata, denomination:"GBP", display:"World, Inc."}],
+  ["Y", {...metadata, denomination:"GBX", forward:true}]]);
 const price = (symbol, day, gbp, status = "MATCH") =>
-  [symbol, day, "", "", "", gbp, "", "", status];
+  [symbol, day, symbol === "Y" ? gbp * 100 : gbp, "GBP", funds.get(symbol).denomination, gbp, "Fixture", "", status];
 function current({
   holdings = [["p1", "X", today, 2.5], ["p2", "X", prior, 5], ["p3", "Y", prior, 3]],
   prices = [price("X", today, 20), price("Y", prior, 50)],
@@ -120,6 +122,8 @@ test("missing quotes flag a partial value and cannot silently render as zero", (
 
 test("CSV parser accepts UK currency formatting and rejects corrupt dates and amounts", () => {
   const view = current().slice(1);
+  view[1][4] = 1;
+  view[1][6] = "£1,234.56";
   view[1][7] = "£1,234.56";
   assert.equal(parse(view)[0].value,1234.56);
   view[1][7] = "£unknown";
@@ -254,4 +258,98 @@ test("emergency coverage is conservative and monotone at whole-month boundaries"
     }
   }
   for (const expenses of [0,-1,NaN,Infinity,null]) assert.equal(cashCoverage(100,expenses),null);
+});
+
+test("stored prices reject corrupt conversions, identities, sources and statuses", () => {
+  const good = price("Y", today, 10);
+  for (const [index, invalid] of [[0,"unknown"],[2,0],[2,Infinity],[2,1001],[3,"USD"],
+    [4,"GBP"],[5,1000],[5,0.1],[5,NaN],[6,"Other"],[8,"UNEXPECTED"]]) {
+    const bad = good.with(index,invalid);
+    assert.throws(()=>current({prices:[bad]}),/Invalid price/);
+  }
+  assert.throws(()=>current({prices:[price("X",today,10).with(5,1000)]}),/conversion/);
+  const rounded = price("Y",today,1.23456789).with(2,123.4567894);
+  assert.doesNotThrow(()=>current({prices:[rounded]}));
+  assert.throws(()=>current({prices:[rounded.with(5,1.23456790)]}),/conversion/);
+  assert.throws(()=>current({prices:[price("X",today,1,"STORED")]}),/status/);
+  assert.throws(()=>current({prices:[price("X",today,1,"FORWARD_DATED")]}),/status/);
+});
+
+test("a bad holding cannot hide behind a matching summary or an offsetting error", () => {
+  const view = current();
+  view[2][7] += 1;
+  view[3][7] -= 1;
+  assert.throws(()=>parse(view),/North .* X valuation does not reconcile/);
+  const summary = current();
+  summary[0][1] += 0.01;
+  assert.throws(()=>parse(summary),/Investment total/);
+  const missing = current();
+  missing[0][1] = "";
+  assert.throws(()=>parse(missing),/invalid units/);
+  assert.throws(()=>parseSnapshot(Papa.unparse(current().slice(1)),{raw:true}),/summary/);
+  assert.doesNotThrow(()=>parse(current().slice(1)));
+});
+
+test("formatted price and amount precision bounds are separate from raw Sheets validation", () => {
+  const view = current({holdings:[["p1","X",today,20000]],prices:[price("X",today,1.23456749)], balances:[]});
+  const raw = () => parseSnapshot(Papa.unparse(view),{raw:true});
+  assert.equal(raw().rows[0].price,1.23456749);
+  view[2][6] = "£1.234567";
+  view[2][7] = "£24,691.35";
+  view[0][1] = "£24,691.35";
+  assert.equal(parse(view)[0].value,24691.35);
+  assert.throws(raw,/valuation does not reconcile/);
+  view[2][7] = "£24,691.36";
+  assert.throws(()=>parse(view),/valuation does not reconcile/);
+  const pennies = current({holdings:[["p1","X",today,1],["p2","X",today,1]],
+    prices:[price("X",today,0.334)],balances:[]});
+  pennies[2][7] = pennies[3][7] = "£0.33";
+  pennies[0][1] = "£0.67";
+  assert.doesNotThrow(()=>parse(pennies));
+  pennies[0][1] = "£0.68";
+  assert.throws(()=>parse(pennies),/Investment total/);
+});
+
+test("strict grouping and whole-penny cash prevent ambiguous financial inputs", () => {
+  for (const bad of ["1,23","1,,234","1 23","1,2345.67","1£23","1.00.01","££10","1,"]) {
+    const view = current();
+    view[2][7] = bad;
+    assert.throws(()=>parse(view),/invalid units/);
+  }
+  assert.equal(cashTotal([{value:0.1},{value:0.2}]),0.3);
+  assert.throws(()=>current({balances:[["p1",today,1.001,""]]}),/whole pence/);
+  assert.throws(()=>script.latestCash_([["C","Bank","",today,0.009,""]],today),/whole pence/);
+  const view = current();
+  view[5][7] = "0.001";
+  assert.throws(()=>parse(view),/whole pence/);
+});
+
+test("closed positions remain in Current without requiring a price or affecting active groups", () => {
+  const view = current({holdings:[["p3","Y",prior,5],["p3","Y",today,0],["p1","X",today,2]],
+    prices:[price("X",today,3)],balances:[]});
+  assert.equal(view[0][0],"Total value");
+  assert.equal(view[2][8],"Closed");
+  const result = portfolio(parse(view));
+  assert.equal(result.total,6);
+  assert.equal(result.count,1);
+  for (const key of ["accounts","providers","investments","funds","rows"])
+    assert.equal(result[key].length,1);
+  view[2][7] = 99;
+  assert.throws(()=>parse(view),/valuation does not reconcile/);
+});
+
+test("manual balances cannot conceal investment fields or sub-penny amounts", () => {
+  const view = current();
+  view[5][4] = 2;
+  assert.throws(()=>parse(view),/balance type/);
+  assert.throws(()=>script.cashPence_(1e-10,"Cash"),/whole pence/);
+  assert.equal(script.cashPence_(0.1+0.2,"Cash"),30);
+  assert.equal(cashTotal(parse(current({balances:[["p3",today,0.1,0.2]]})).filter(r=>r.manual)),0.3);
+});
+
+test("a recalculation accepts a stored quote only for a configured stored instrument", () => {
+  const stored = new Map([["X",{...funds.get("X"),refresh:"Stored"}]]);
+  const view = script.valuationRows_(accounts,[["p1","X",today,2]],
+    [price("X",prior,1,"STORED")],today,[],stored,owners);
+  assert.equal(view[0][1],2);
 });

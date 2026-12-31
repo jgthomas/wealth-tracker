@@ -24,6 +24,14 @@ function ensureBalances_(book, accounts) {
   sheet.setColumnWidth(4, 225);
 }
 
+function cashPence_(amount, location) {
+  const pence = Math.round(amount * 100);
+  if (!Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(pence) ||
+      (amount > 0 && !pence) || Math.abs(amount * 100 - pence) > 1e-6)
+    throw Error(location + ' has an invalid amount. Enter whole pence.');
+  return pence;
+}
+
 function balanceRows_(balances, portfolios, today) {
   const latest = new Map();
   const seen = new Set();
@@ -37,12 +45,12 @@ function balanceRows_(balances, portfolios, today) {
     if (relief !== '' && relief !== 0 && type !== 'SIPP') throw Error(location + ' requires a SIPP for tax relief');
     for (const [label, amount] of [['Cash', cash], ['Pending tax relief', relief]]) {
       if (amount === '') continue;
-      if (!Number.isFinite(amount) || amount < 0) throw Error(location + ' has an invalid ' + label + ' amount');
+      const pence = cashPence_(amount, location + ' ' + label);
       const key = id + '/' + label;
       if (seen.has(key + day)) throw Error(location + ' duplicates ' + key + ' on ' + day);
       seen.add(key + day);
       if (day > today || (latest.has(key) && latest.get(key).day > day)) continue;
-      latest.set(key, {id, label, day, amount});
+      latest.set(key, {id, label, day, amount: pence / 100});
     }
   });
   return [...latest.values()].filter(row => row.amount > 0);

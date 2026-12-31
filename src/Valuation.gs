@@ -56,6 +56,7 @@ function updateTracker_(mode) {
         const i = index.has(key) ? index.get(key) : prices.length;
         prices[i] = [q.symbol, q.priceDate, q.price, 'GBP', q.denomination,
           q.priceGBP, q.source, new Date(), q.status];
+        validatePrice_(prices[i], funds.get(q.symbol));
         changes.push(i);
       }
     }
@@ -98,14 +99,19 @@ function valuationRows_(accounts, holdings, prices, today, balances, funds, owne
   const portfolios = new Map(accounts.map(row => [row[0], row]));
   const latest = new Map();
   const tomorrow = nextCalendarDay_(today);
-  for (const [symbol, date, , , , price, , , status] of prices) {
-    if (!symbol) continue;
+  for (const row of prices) {
+    const [symbol, date, , , , price, , , status] = row;
+    if (row.every(cell => cell === '')) continue;
     const day = trackerDate_(date);
+    const fund = funds.get(symbol);
+    if (!fund) throw Error('Invalid price instrument ' + symbol);
     if (status === 'UNCONFIRMED_FORWARD') continue;
-    const forward = funds.get(symbol)?.forward && day === tomorrow && status === 'FORWARD_DATED';
-    if (!Number.isFinite(price) || price <= 0 || (day > today && !forward)) throw Error('Invalid price for ' + symbol);
-    if (!latest.has(symbol) || day > latest.get(symbol).day) latest.set(symbol, {day, price});
+    const forward = fund.forward && day === tomorrow && status === 'FORWARD_DATED';
+    if (day > today && !forward) throw Error('Invalid price date for ' + symbol);
+    if (!latest.has(symbol) || day > latest.get(symbol).day) latest.set(symbol, {day, price, row});
   }
+  // Older history may have used another provider. Validate the actual selected quote.
+  for (const [symbol, quote] of latest) validatePrice_(quote.row, funds.get(symbol));
 
   const positions = new Map();
   const seen = new Set();
@@ -129,11 +135,15 @@ function valuationRows_(accounts, holdings, prices, today, balances, funds, owne
     const quote = latest.get(symbol);
     let value = '';
     let status = '';
-    if (units === '' || !quote) {
+    if (units === 0) {
+      value = 0;
+      status = 'Closed';
+    } else if (units === '' || !quote) {
       missing++;
       status = units === '' ? 'Enter date and units' : 'Missing price';
     } else {
       value = units * quote.price;
+      if (!Number.isFinite(value)) throw Error('Invalid valuation for ' + symbol);
       total += value;
       status = quote.day < today ? 'Earlier price — review' : 'Current';
       if (quote.day > today) status = 'Forward-dated bid';
@@ -141,11 +151,13 @@ function valuationRows_(accounts, holdings, prices, today, balances, funds, owne
     rows.push(currentRow_(portfolios.get(id), owners, funds.get(symbol),
       [symbol, units, quote?.day || '', quote?.price ?? '', value, status]));
   }
+  let balancePence = 0;
   for (const balance of balanceRows_(balances, portfolios, today)) {
     rows.push(currentRow_(portfolios.get(balance.id), owners, null,
       [balance.label, '', balance.day, '', balance.amount, 'Manual balance']));
-    total += balance.amount;
+    balancePence += Math.round(balance.amount * 100);
   }
+  total += balancePence / 100;
   const headers = ['Provider', 'Account', 'Portfolio', 'Investment', 'Units', 'Price date',
     'Unit price', 'Value', 'Status', 'Owner', 'Theme', 'Display order', 'Wrapper',
     'Platform colour', 'Show portfolio name', 'Display name', 'Fund colour', 'Account ID'];
@@ -161,4 +173,21 @@ function currentRow_(account, owners, fund, position) {
   return [provider, type, portfolio || '', ...position, person?.[1] || owner || '',
     person?.[2] || '', person?.[3] ?? '', wrapper || '', colour || '', show !== false,
     fund?.display || '', fund?.colour || '', accountId || ''];
+}
+
+function validatePrice_(row, fund) {
+  const [symbol, , original, currency, denomination, gbp, source, , status] = row;
+  const fail = reason => { throw Error('Invalid price for ' + symbol + ': ' + reason); };
+  if (!fund || !source || source !== fund.source || currency !== 'GBP' || currency !== fund.currency ||
+      !['GBP', 'GBX'].includes(denomination) || denomination !== fund.denomination)
+    fail('check instrument, source and denomination');
+  if (!['MATCH', 'EARLIER_DATE_REVIEW_REQUIRED'].includes(status) &&
+      !(status === 'FORWARD_DATED' && fund.forward) &&
+      !(status === 'STORED' && fund.refresh === 'Stored')) fail('unknown or incompatible status');
+  if (!Number.isFinite(original) || original <= 0 || !Number.isFinite(gbp) || gbp <= 0)
+    fail('expected positive original and GBP prices');
+  // GBX providers store conversions rounded to at most eight decimal places.
+  const expected = denomination === 'GBX' ? original / 100 : original;
+  const tolerance = denomination === 'GBX' ? Math.min(5e-9, expected * 0.001) : 0;
+  if (Math.abs(gbp - expected) > tolerance + expected * 1e-14) fail('GBP conversion mismatch');
 }

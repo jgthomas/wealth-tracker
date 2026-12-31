@@ -60,6 +60,7 @@ function updateCash_(editing) {
     if (!summary.isBlank() && summary.getValues()[0][0] !== label)
       throw Error('Current W1:X1 already contains other data.');
     const valid = Number.isFinite(expenses) && expenses >= 0.01;
+    if (expenses !== '') cashPence_(expenses, 'Cash H2');
     summary.setValues([[label, valid ? expenses : '']]);
     output.getRange('X1').setNumberFormat('£#,##0.00');
     if (!valid && expenses !== '') book.toast('Enter a positive monthly amount in Cash H2.');
@@ -85,6 +86,7 @@ function latestCash_(data, today) {
     const where = 'Cash row ' + (i + 2);
     if (!id || !name || !date || !Number.isFinite(value) || value < 0)
       throw Error(where + ' needs an ID, account name, date and non-negative balance.');
+    const pence = cashPence_(value, where);
     const day = trackerDate_(date);
     const key = String(id).trim();
     if (!key || !String(name).trim() || [key, name, owner, colour].some(v => String(v).trim().startsWith('=')))
@@ -92,7 +94,7 @@ function latestCash_(data, today) {
     if (seen.has(key + '/' + day)) throw Error(where + ' duplicates an account and date.');
     seen.add(key + '/' + day);
     if (day <= today && (!latest.has(key) || latest.get(key)[3] < day))
-      latest.set(key, [key, name, owner || 'Family', day, value, colour || '']);
+      latest.set(key, [key, name, owner || 'Family', day, pence / 100, colour || '']);
   });
   return [...latest.values()];
 }
