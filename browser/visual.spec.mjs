@@ -15,7 +15,7 @@ for (const [width, height] of [
     await page.goto("/");
     await expect(page.locator("#total")).toHaveText("£51,874.50");
     if (width === 390) await page.locator("#theme").click();
-    for (const section of ["Investments", "Cash", "House", "Crypto"]) {
+    for (const section of ["Equity", "Cash", "House", "Crypto"]) {
       await page.getByRole("button", { name: section, exact: true }).click();
       await page.evaluate(() => document.fonts.ready);
       await expect(page).toHaveScreenshot(section + "-" + width + ".png", {

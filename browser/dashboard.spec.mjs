@@ -16,7 +16,7 @@ for (const width of [1280, 390, 844]) {
     await group.locator("summary").click();
     await expect(group).toHaveAttribute("open", "");
     await page.locator("#owners").getByText("Alex").click();
-    for (const section of ["Cash", "House", "Crypto", "Investments"]) {
+    for (const section of ["Cash", "House", "Crypto", "Equity"]) {
       await page.getByRole("button", { name: section, exact: true }).click();
       await expect(page.locator("#owners [aria-pressed=true]")).toHaveText("Alex");
       if (section === "House") await expect(amount).toHaveText("£120,000.00");

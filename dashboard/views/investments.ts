@@ -64,7 +64,7 @@ export function renderInvestments(allRows: Holding[], owner: string) {
   $("#counts").textContent = [
     providers.length + (providers.length === 1 ? " Platform" : " Platforms"),
     accounts.length + (accounts.length === 1 ? " account" : " accounts"),
-    count + (count === 1 ? " investment" : " investments"),
+    count + (count === 1 ? " fund" : " funds"),
   ].join("   •   ");
   document
     .querySelectorAll<HTMLElement>(".allocation")

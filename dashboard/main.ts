@@ -36,8 +36,10 @@ sections.id = "sections";
 sections.setAttribute("aria-label", "Sections");
 for (const name of ["Investments", "Cash", "House", "Crypto"]) {
   const button = document.createElement("button");
-  button.textContent = name;
+  button.textContent = name === "Investments" ? "Equity" : name;
+  button.dataset.section = name;
   button.onclick = () => {
+    if (section !== name) window.scrollTo(0, 0);
     section = name;
     render();
   };
@@ -58,13 +60,13 @@ function render() {
   if (!available.has(section)) section = "Investments";
   if (available.size > 1 && !sections.isConnected) {
     ownerNav.before(sections);
-    $("main").prepend(ownerNav);
   } else if (available.size === 1 && sections.isConnected) {
-    sections.replaceWith(ownerNav);
+    sections.remove();
   }
   for (const button of sections.children) {
-    (button as HTMLElement).hidden = !available.has(button.textContent ?? "");
-    button.setAttribute("aria-pressed", String(section === button.textContent));
+    const id = button.getAttribute("data-section") ?? "";
+    (button as HTMLElement).hidden = !available.has(id);
+    button.setAttribute("aria-pressed", String(section === id));
   }
   $("main").classList.toggle("summary-view", section !== "Investments");
   cashPanel.hidden = section !== "Cash" && section !== "Crypto";
@@ -87,6 +89,7 @@ function render() {
     button.textContent = label;
     button.setAttribute("aria-pressed", String(owner === person));
     button.onclick = () => {
+      if (owner !== person) window.scrollTo(0, 0);
       owner = person;
       render();
       nav.querySelector<HTMLElement>("[aria-pressed=true]")!.focus({ preventScroll: true });
