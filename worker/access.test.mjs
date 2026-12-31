@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, exportJWK, exportPKCS8, SignJWT } from "jose";
-import Papa from "papaparse";
-import { parseSnapshot, cashForOwner, cashCoverage, sum } from "../dashboard/portfolio.ts";
-import worker from "./index.mjs";
+import { parseSnapshotRows, cashForOwner, cashCoverage, sum } from "../dashboard/portfolio.ts";
+import worker from "./index.ts";
 
 test("Access protects every route and only the Current range is read", async (t) => {
   const { publicKey, privateKey } = await generateKeyPair("RS256", {
@@ -30,7 +29,7 @@ test("Access protects every route and only the Current range is read", async (t)
   const calls = [];
   // Sheets omits trailing empty cells and returns unformatted amounts as numbers.
   const values = [
-    [...Array(22).fill(""), "Base expenses GBP/month", 100],
+    ["Total value", 10, "As of", "2024-02-29", ...Array(18).fill(""), "Base expenses GBP/month", 100],
     [
       "Provider",
       "Account",
@@ -127,7 +126,7 @@ test("Access protects every route and only the Current range is read", async (t)
   const response = await request("/api/portfolio?range=Accounts", approved);
   const data = await response.json();
   assert.deepEqual(data, values);
-  const { rows, cash, monthlyExpenses } = parseSnapshot(Papa.unparse(data));
+  const { rows, cash, monthlyExpenses } = parseSnapshotRows(data);
   assert.equal(sum(rows), 10);
   assert.equal(sum(cash), 200);
   assert.deepEqual(cashCoverage(sum(cashForOwner(cash, "Alex")), monthlyExpenses), { full: 1, half: 3 });

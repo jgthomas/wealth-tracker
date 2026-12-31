@@ -15,9 +15,9 @@
     "mutate": "node tools/mutate.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"dashboard/*.ts\" --test-coverage-include=\"src/*.gs\" --test-coverage-include=\"worker/index.mjs\" --test-coverage-lines=87 --test-coverage-branches=88 --test-coverage-functions=93",
-    "format": "prettier --write tools browser shared tests \"dashboard/*.ts\" \"*.test.mjs\" worker/access.test.mjs \"*.config.mjs\" .github/workflows/tests.yml",
-    "format:check": "prettier --check tools browser shared tests \"dashboard/*.ts\" \"*.test.mjs\" worker/access.test.mjs \"*.config.mjs\" .github/workflows/tests.yml",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"dashboard/*.ts\" --test-coverage-include=\"src/*.gs\" --test-coverage-include=\"worker/index.ts\" --test-coverage-lines=87 --test-coverage-branches=88 --test-coverage-functions=93",
+    "format": "prettier --write tools browser shared tests \"dashboard/*.ts\" \"*.test.mjs\" worker/index.ts worker/access.test.mjs \"*.config.mjs\" .github/workflows/tests.yml",
+    "format:check": "prettier --check tools browser shared tests \"dashboard/*.ts\" \"*.test.mjs\" worker/index.ts worker/access.test.mjs \"*.config.mjs\" .github/workflows/tests.yml",
     "test:browser": "playwright test --project=chromium",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run coverage && npm run build && npm run build:cf && npm run test:browser",
     "typecheck": "tsc --noEmit"
@@ -43,5 +43,6 @@
   },
   "engines": {
     "node": "26.x"
-  }
+  },
+  "type": "module"
 }

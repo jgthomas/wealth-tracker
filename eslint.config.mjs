@@ -42,7 +42,7 @@ export default [
     languageOptions: { globals: globals.node },
   },
   { files: ["dashboard/main.js", "dashboard/*.mjs"], languageOptions: { globals: globals.browser } },
-  { files: ["worker/index.mjs"], languageOptions: { globals: globals.serviceworker } },
+  { files: ["worker/index.ts"], languageOptions: { globals: globals.serviceworker } },
   {
     files: ["src/*.gs"],
     languageOptions: {

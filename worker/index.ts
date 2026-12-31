@@ -1,5 +1,21 @@
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 
+import type { SheetRows } from "../shared/types.ts";
+
+interface Bindings {
+  ACCESS_TEAM_DOMAIN: string;
+  ACCESS_AUD: string;
+  ALLOWED_EMAILS: string;
+  GOOGLE_SERVICE_ACCOUNT: string;
+  SPREADSHEET_ID: string;
+  ASSETS: { fetch(request: Request): Promise<Response> };
+}
+interface ServiceAccount {
+  private_key: string;
+  private_key_id: string;
+  client_email: string;
+}
+
 const tokenEndpoint = "https://oauth2.googleapis.com/token";
 const headers = {
   "Cache-Control": "private, no-store",
@@ -8,11 +24,11 @@ const headers = {
   "X-Frame-Options": "DENY",
 };
 
-let keySet;
-let keyIssuer;
-let googleToken;
+let keySet: ReturnType<typeof createRemoteJWKSet>;
+let keyIssuer: string;
+let googleToken: { key: string; value: string; expires: number } | undefined;
 
-async function authorised(request, env) {
+async function authorised(request: Request, env: Bindings) {
   const jwt = request.headers.get("Cf-Access-Jwt-Assertion");
   if (
     !jwt ||
@@ -43,12 +59,9 @@ async function authorised(request, env) {
   );
 }
 
-async function sheetsToken(credentials) {
+async function sheetsToken(credentials: ServiceAccount) {
   const now = Math.floor(Date.now() / 1000);
-  if (
-    googleToken?.key === credentials.private_key_id &&
-    googleToken?.expires > now + 60
-  )
+  if (googleToken?.key === credentials.private_key_id && googleToken?.expires > now + 60)
     return googleToken.value;
 
   const key = await importPKCS8(credentials.private_key, "RS256");
@@ -75,7 +88,7 @@ async function sheetsToken(credentials) {
     }),
   });
   if (!response.ok) throw Error("Google authentication failed");
-  const token = await response.json();
+  const token: { access_token: string; expires_in: number } = await response.json();
   if (!token.access_token) throw Error("Missing access token");
   googleToken = {
     key: credentials.private_key_id,
@@ -85,12 +98,10 @@ async function sheetsToken(credentials) {
   return googleToken.value;
 }
 
-async function portfolio(env) {
+async function portfolio(env: Bindings) {
   const token = await sheetsToken(JSON.parse(env.GOOGLE_SERVICE_ACCOUNT));
   const id = encodeURIComponent(env.SPREADSHEET_ID);
-  const url = new URL(
-    `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Current!A:AW`,
-  );
+  const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Current!A:AW`);
   url.searchParams.set("valueRenderOption", "UNFORMATTED_VALUE");
   url.searchParams.set("dateTimeRenderOption", "FORMATTED_STRING");
   const response = await fetch(url, {
@@ -99,23 +110,21 @@ async function portfolio(env) {
     cache: "no-store",
   });
   if (!response.ok) throw Error("Unable to read Current");
-  const { values } = await response.json();
+  const { values }: { values: SheetRows } = await response.json();
   if (!Array.isArray(values)) throw Error("Empty sheet");
   return Response.json(values, { headers });
 }
 
 export default {
-  async fetch(request, env) {
-    const denied = () =>
-      new Response("Access denied", { status: 403, headers });
+  async fetch(request: Request, env: Bindings) {
+    const denied = () => new Response("Access denied", { status: 403, headers });
     try {
       if (!(await authorised(request, env))) return denied();
     } catch {
       return denied();
     }
     const path = new URL(request.url).pathname;
-    if (request.method !== "GET")
-      return new Response(null, { status: 405, headers });
+    if (request.method !== "GET") return new Response(null, { status: 405, headers });
     if (path === "/api/portfolio") {
       if (!env.SPREADSHEET_ID || !env.GOOGLE_SERVICE_ACCOUNT)
         return new Response("Spreadsheet not configured", {
@@ -135,8 +144,7 @@ export default {
       return new Response(null, { status: 404, headers });
     const asset = await env.ASSETS.fetch(request);
     const result = new Response(asset.body, asset);
-    for (const [key, value] of Object.entries(headers))
-      result.headers.set(key, value);
+    for (const [key, value] of Object.entries(headers)) result.headers.set(key, value);
     return result;
   },
 };
