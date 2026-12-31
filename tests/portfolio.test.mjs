@@ -504,7 +504,7 @@ test("a recalculation accepts a stored quote only for a configured stored instru
 
 test("generated holdings reconcile by provider and owner regardless of order or future edits", () => {
   const units = fc.integer({ min: 1, max: 100000 });
-  fc.assert(
+  return fc.assert(
     fc.property(units, units, units, (a, b, c) => {
       const holdings = [
         ["p1", "X", today, a],
@@ -528,7 +528,7 @@ test("generated holdings reconcile by provider and owner regardless of order or 
 });
 test("generated cash coverage is monotonic and counts complete months", () => {
   const pence = fc.integer({ min: 1, max: 10000000 });
-  fc.assert(
+  return fc.assert(
     fc.property(pence, pence, pence, (cash, cost, extra) => {
       const coverage = (a, b) => cashCoverage(a / 100, b / 100);
       const result = coverage(cash, cost);
@@ -545,7 +545,7 @@ test("generated cash coverage is monotonic and counts complete months", () => {
 });
 test("generated crypto balances reconcile across owners", () => {
   const units = fc.integer({ min: 0, max: 100000 });
-  fc.assert(
+  return fc.assert(
     fc.property(units, units, (a, b) => {
       const asset = (owner, n) => ({
         owner,
@@ -566,4 +566,82 @@ test("generated crypto balances reconcile across owners", () => {
     }),
     { seed: 7105, numRuns: 200 },
   );
+});
+
+test("stored prices enforce feed identity, units, status and conversion precision", () => {
+  const validate = (changes = {}, config = {}) =>
+    script.validatePrice_(Object.assign(price("Y", today, 1), changes), { ...funds.get("Y"), ...config });
+  for (const [row, fund] of [
+    [{ 3: "USD" }, { currency: "USD" }],
+    [{}, { currency: "USD" }],
+    [{ 4: "USD" }, { denomination: "USD" }],
+    [{ 6: "" }, { source: "" }],
+    [{ 6: "Other" }, {}],
+  ])
+    assert.throws(() => validate(row, fund), /source and denomination/);
+  for (const col of [2, 5])
+    for (const value of [0, -1, NaN, Infinity, "1"])
+      assert.throws(() => validate({ [col]: value }), /expected positive/);
+  assert.throws(() => validate({ 8: "STORED" }), /incompatible status/);
+  validate({ 8: "STORED" }, { refresh: "Stored" });
+  validate({ 5: 1.000000005 });
+  assert.throws(() => validate({ 5: 1.000000006 }), /conversion mismatch/);
+  assert.throws(() => validate({ 2: 0.000001, 5: 1.01e-8 }), /conversion mismatch/);
+  assert.throws(
+    () =>
+      script.validatePrice_(
+        price("X", today, 1).map((v, i) => (i === 5 ? 1.000000001 : v)),
+        funds.get("X"),
+      ),
+    /conversion mismatch/,
+  );
+});
+
+test("blank positions, incomplete holdings and overflowing valuations stay distinct", () => {
+  const view = (holdings) => current({ holdings, balances: [] });
+  assert.equal(view([["", "", "", ""]]).length, 2);
+  const incomplete = view([["p1", "X", "", ""]]);
+  assert.equal(incomplete[0][0], "Partial value");
+  assert.equal(incomplete[2][8], "Enter date and units");
+  for (const [date, units] of [
+    [today, ""],
+    ["", 1],
+    [today, Infinity],
+    [today, NaN],
+    [today, -1],
+    [today, "2"],
+  ])
+    assert.throws(() => view([["p1", "X", date, units]]), /date and units/);
+  assert.throws(() => view([["p1", "X", today, Number.MAX_VALUE]]), /Invalid valuation/);
+});
+
+test("dashboard refuses damaged investment rows even when the summary still reconciles", () => {
+  for (const [column, value] of [
+    [0, ""],
+    [1, ""],
+    [3, ""],
+    [5, ""],
+    [5, "x29/02/2024"],
+    [5, "2024-02-29x"],
+    [8, "Closed"],
+  ]) {
+    const view = current();
+    view[2][column] = value;
+    assert.throws(() => parse(view), Error, "column " + column);
+  }
+});
+
+test("cash account IDs are trimmed before deduplication and unsafe metadata cannot be published", () => {
+  const base = ["C", "Bank", "", today, 10, ""];
+  const read = (...changes) =>
+    script.latestCash_(
+      changes.map((change) => Object.assign([...base], change)),
+      today,
+    );
+  for (const field of [0, 1, 2, 5]) assert.throws(() => read({ [field]: "  =example" }), /invalid account/);
+  for (const field of [0, 1]) assert.throws(() => read({ [field]: "  " }), /invalid account/);
+  assert.throws(() => read({}, { 0: " C " }), /duplicates/);
+  assert.deepEqual(structuredClone(read({ 0: " C " }, { 3: prior, 4: 20 }, { 3: next, 4: 0 })), [
+    ["C", "Bank", "Family", today, 10, ""],
+  ]);
 });

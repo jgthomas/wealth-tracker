@@ -205,3 +205,131 @@ test("malformed contract replies cannot inflate market value or invent a redempt
     assert.equal(quotes.get("b").rate, 0);
   }
 });
+
+test("asset identities are reserved across owners even before either paired asset is held", () => {
+  const app = appsScript();
+  const read = (...rows) => app.cryptoInputs_(rows, ["Alex", "Robin"], pair);
+  const first = ["Alex", "X.2", 1, "asset-2"];
+  for (const [symbol, id] of [
+    ["LUM", "other"],
+    ["sLUM", "other"],
+    ["X", "lumen"],
+    ["X", "staked-lumen"],
+    ["X.2", "other"],
+    ["OTHER", "asset-2"],
+    [" X", "other"],
+    ["X/", "other"],
+    ["X", "!other"],
+    ["X", "other?"],
+    ["", "other"],
+    ["X", ""],
+  ]) {
+    assert.throws(() => read(first, ["Robin", symbol, 1, id]), /Crypto row 3/);
+  }
+  assert.deepEqual(structuredClone(read(first, ["", "", "", ""], ["Robin", "X.2", 0, "asset-2"])), [
+    first,
+    null,
+    ["Robin", "X.2", 0, "asset-2"],
+  ]);
+});
+
+test("market and redemption requests keep credentials, timestamps and failures separate", () => {
+  const app = appsScript();
+  app.Date = class extends Date {
+    static now() {
+      return 2000000;
+    }
+  };
+  app.PropertiesService = {
+    getScriptProperties: () => ({
+      getProperty: (name) => (name === "COINGECKO_DEMO_KEY" ? "fixture" : null),
+    }),
+  };
+  const config = { ...pair, rpc: "https://example.invalid/rpc", contract: "example", selector: "selector" };
+  const market = {
+    lumen: { gbp: 10, last_updated_at: 1900 },
+    "staked-lumen": { gbp: 12, last_updated_at: 1950 },
+  };
+  const rpc = [
+    { id: 1, result: "0x" + 1250000000000000000n.toString(16).padStart(64, "0") },
+    { id: 2, result: { timestamp: "0x7d0" } },
+  ];
+  const calls = [];
+  let marketCode = 200,
+    rpcCode = 200;
+  app.UrlFetchApp = {
+    fetch: (url, options) => {
+      calls.push([url, structuredClone(options)]);
+      const contract = url === config.rpc;
+      return {
+        getResponseCode: () => (contract ? rpcCode : marketCode),
+        getContentText: () => JSON.stringify(contract ? rpc : market),
+      };
+    },
+  };
+  const fetch = () => app.fetchCrypto_(pair.ids, config);
+  const quotes = fetch();
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[0][0],
+    "https://api.coingecko.com/api/v3/simple/price?ids=lumen,staked-lumen&vs_currencies=gbp&include_last_updated_at=true",
+  );
+  assert.deepEqual(calls[0][1].headers, { "x-cg-demo-api-key": "fixture" });
+  const [url, options] = calls[1];
+  assert.equal(url, config.rpc);
+  assert.equal(options.headers, undefined);
+  assert.equal(options.method, "post");
+  assert.equal(options.contentType, "application/json");
+  assert.deepEqual(JSON.parse(options.payload), [
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "eth_call",
+      params: [{ to: config.contract, data: config.selector }, "latest"],
+    },
+    { jsonrpc: "2.0", id: 2, method: "eth_getBlockByNumber", params: ["latest", false] },
+  ]);
+  assert.equal(quotes.get("lumen").stamp, new Date(1900000).toISOString());
+  assert.equal(quotes.get("lumen").rateStamp, "");
+  const token = "staked-lumen";
+  assert.equal(quotes.get(token).stamp, new Date(1950000).toISOString());
+  assert.equal(quotes.get(token).rateStamp, new Date(2000000).toISOString());
+  marketCode = 429;
+  const rateOnly = fetch();
+  assert.equal(rateOnly.problem, "HTTP 429");
+  assert.equal(rateOnly.has("lumen"), false);
+  assert.deepEqual(structuredClone(rateOnly.get(token)), {
+    rate: 1.25,
+    rateStamp: new Date(2000000).toISOString(),
+  });
+  marketCode = 200;
+  rpcCode = 503;
+  const marketOnly = fetch();
+  assert.equal(marketOnly.rateProblem, "HTTP 503");
+  assert.equal(marketOnly.get(token).price, 12);
+  assert.equal(marketOnly.get(token).rateStamp, "");
+  calls.length = 0;
+  app.fetchCrypto_(["lumen"], config);
+  app.fetchCrypto_(["lumen"], null);
+  assert.equal(calls.length, 2);
+});
+
+test("a zero price and partial RPC replies never create usable quotes", () => {
+  const app = appsScript();
+  const market = { a: { gbp: 0, last_updated_at: 2000 }, b: { gbp: 10, last_updated_at: 2000 } };
+  const raw = "0x" + "1".repeat(64);
+  for (const [result, time] of [
+    [raw + "1", "0x7d0"],
+    [raw, "0x7d0!"],
+    [raw, undefined],
+  ]) {
+    const rpc = [
+      { id: 1, result },
+      { id: 2, result: time ? { timestamp: time } : undefined },
+    ];
+    const quotes = app.cryptoQuotes_(["a", "b"], market, rpc, 2000000, "b");
+    assert.equal(quotes.has("a"), false);
+    assert.equal(quotes.get("b").rate, 0);
+    assert.equal(quotes.get("b").price, 10);
+  }
+});

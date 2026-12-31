@@ -165,7 +165,7 @@ test("all-in offset can cancel the gross charge but cannot exceed it", () => {
 
 test("generated fees reconcile across owners, floors and caps", () => {
   const amount = fc.integer({ min: 1, max: 500000 });
-  fc.assert(
+  return fc.assert(
     fc.property(amount, amount, amount, (a, b, c) => {
       const result = calculate([row(a), row(b), row(c, "Two")]);
       const platform = (value) => Math.min(420, Math.max(50, 0.002 * value));
@@ -176,4 +176,123 @@ test("generated fees reconcile across owners, floors and caps", () => {
     }),
     { seed: 7101, numRuns: 200 },
   );
+});
+
+test("Current fee columns require one complete pricing model and a valid offset", () => {
+  const read = (platform, fund, bundle, share) =>
+    feeRates(
+      (name) =>
+        ({
+          "Platform rate": platform,
+          "Fund rate": fund,
+          "All-in rate": bundle,
+          "Profit share": share,
+        })[name],
+    );
+  const bundled = read("", "", "0.4%", "0.1%");
+  const separate = read("0.1%", "0.1%", "", "0.2%");
+  assert.deepEqual(bundled, { platform: 0, fund: 0, bundled: 0.004, share: 0.001, allIn: true });
+  assert.deepEqual(separate, { platform: 0.001, fund: 0.001, bundled: 0, share: 0.002, allIn: false });
+  for (const input of [
+    ["0%", "", "1%", "0%"],
+    ["", "0%", "1%", "0%"],
+    ["", "", "1%", "1.01%"],
+    ["", "", "1%", ""],
+    ["1%", "1%", "", "2.1%"],
+    ["1%", "1%", "invalid", "0%"],
+    ["", "1%", "", "0%"],
+    ["1%", "", "", "0%"],
+    ["1%extra", "0%", "", "0%"],
+    ["-1%", "1%", "", "0%"],
+    ["0%", "0%", "", "0% "],
+  ])
+    assert.equal(read(...input), null, input.join("|"));
+  const holding = { value: 100, provider: "A", symbol: "X" };
+  const mixed = annualFees([
+    { ...holding, fees: separate },
+    { ...holding, fees: bundled },
+  ]);
+  assert.equal(mixed.complete, false);
+  assert.equal(mixed.items[0].missing, true);
+});
+
+test("fee sorting prioritises higher rates over larger balances and puts missing rates last", () => {
+  const item = (provider, value, rate) => ({
+    provider,
+    symbol: "X",
+    value,
+    fees: rate === null ? null : { platform: rate, fund: 0, bundled: 0, share: 0, allIn: false },
+  });
+  const result = annualFees([item("Missing", 100, null), item("Low", 50000, 0.001), item("High", 100, 0.01)]);
+  assert.deepEqual(
+    result.items.map((i) => i.provider),
+    ["High", "Low", "Missing"],
+  );
+});
+
+test("spreadsheet fee inputs distinguish decimal fractions, percentages and pound limits", () => {
+  const app = appsScript();
+  for (const [v, rate, expected] of [
+    ["12.35%", true, 0.1235],
+    ["0.150%", true, 0.0015],
+    ["1", true, 1],
+    ["100%", true, 1],
+    ["100.1%", true, null],
+    [0, true, 0],
+    [-0.2, true, null],
+    [Infinity, false, null],
+    ["50.75", false, 50.75],
+    ["5%", false, null],
+    ["-1%", true, null],
+    ["2%x", true, null],
+    ["", false, null],
+    ["0.12x", true, null],
+    ["GBP12", false, null],
+  ])
+    assert.equal(app.feeNumber_(v, rate), expected, String(v));
+  const table = (overrides = {}, value = 1000, fund = 0.002) => {
+    const base = ["Platform", "A", 0.003, 0, 50, 0, "Separate"];
+    Object.assign(base, overrides);
+    return append([row(0), row(0), row(value)], [base, ["Fund", "X", fund]])[2].slice(-4);
+  };
+  for (const change of [{ 2: -1 }, { 3: -1 }, { 4: "x" }, { 3: 51 }, { 5: "" }, { 5: 0.006 }, { 6: "Other" }])
+    assert.deepEqual(Array.from(table(change)), ["", "", "", ""]);
+  assert.deepEqual(Array.from(table({ 3: 50, 4: 50 })), [0.05, 0.002, "", 0]);
+  assert.deepEqual(Array.from(table({ 5: 0.005 })), [0.003, 0.002, "", 0.005]);
+  assert.deepEqual(Array.from(table({}, 0)), ["", "", "", ""]);
+  assert.deepEqual(Array.from(table({}, 1000, "")), ["", "", "", ""]);
+  const values = append([row(0), row(0), row(100), row(""), row(1, "One", "A", "X", true)], rules);
+  for (const r of values.slice(2)) assert.deepEqual(r.slice(-4), ["", "", "", ""]);
+});
+
+test("savings rank by annual pounds across platforms and exclude ineligible cheaper options", () => {
+  const asset = (provider, symbol, value, fund) => ({
+    provider,
+    symbol,
+    displayName: symbol,
+    value,
+    fees: { fund, platform: 0, bundled: 0, share: 0, allIn: false },
+  });
+  const rows = [asset("A", "Small", 1000, 0.005), asset("B", "Large", 10000, 0.003)];
+  const options = feeSavings(rows, [
+    ...rows,
+    asset("A", "Target A", 1, 0.001),
+    asset("B", "Target B", 1, 0.002),
+    asset("A", "Closed", 0, 0),
+    { ...asset("B", "Cash", 1, 0), manual: true },
+    asset("A", "Equal rate", 1, 0.001),
+  ]);
+  assert.deepEqual(
+    options.map(({ from, to, saving }) => [from, to, saving]),
+    [
+      ["Large", "Target B", 10],
+      ["Small", "Target A", 4],
+    ],
+  );
+  close(options[0].projectedRate, 25 / 11000);
+  close(options[1].projectedRate, 31 / 11000);
+  const incomplete = [rows[0], { ...rows[1], fees: null }];
+  assert.equal(annualFees(incomplete).complete, false);
+  assert.deepEqual(feeSavings(incomplete, rows), []);
+  assert.equal(annualFees([]).complete, false);
 });

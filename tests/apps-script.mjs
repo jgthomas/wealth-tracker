@@ -26,6 +26,7 @@ const source = scripts.map((name) => {
 export function appsScript() {
   const context = vm.createContext({
     Date,
+    ...(globalThis.__stryker__ ? { __stryker__: globalThis.__stryker__ } : {}),
     // Only pass the mutation selector into the isolated Apps Script runtime.
     ...(process.env.__STRYKER_ACTIVE_MUTANT__
       ? { process: { env: { __STRYKER_ACTIVE_MUTANT__: process.env.__STRYKER_ACTIVE_MUTANT__ } } }

@@ -18,9 +18,11 @@ const thursday = "2024-02-29";
 function sheet(rows) {
   return {
     getLastRow: () => rows.length,
+    getLastColumn: () => Math.max(0, ...rows.map((row) => row.length)),
     getMaxRows: () => 100,
     getMaxColumns: () => 49,
     setColumnWidth() {},
+    setColumnWidths() {},
     deleteRows(r, n) {
       rows.splice(r - 1, n);
     },
@@ -29,13 +31,31 @@ function sheet(rows) {
     autoResizeColumns() {},
     getDataRange: () => ({ getValues: () => structuredClone(rows) }),
     getRange(r, c, height, width) {
-      if (typeof r === "string") return { setNumberFormat() {}, setNote() {} };
+      if (typeof r === "string")
+        return {
+          setNumberFormat() {},
+          setNote() {},
+          setNotes() {},
+          setDataValidation() {},
+          setBackground() {
+            return this;
+          },
+          setFontColor() {
+            return this;
+          },
+          setFontWeight() {
+            return this;
+          },
+        };
       return {
         getValue: () => rows[r - 1]?.[c - 1],
         getValues: () =>
           Array.from({ length: height }, (_, i) =>
             Array.from({ length: width }, (_, j) => rows[r - 1 + i]?.[c - 1 + j] ?? ""),
           ),
+        clearContent() {
+          this.setValues(Array.from({ length: height }, () => Array(width).fill("")));
+        },
         setValues(values) {
           assert.equal(values.length, height);
           values.forEach((row, i) => {
@@ -429,4 +449,129 @@ test("pending edits retain the snapshot while good prices are saved and applied 
   app.recalculateTracker();
   assert.equal(data.Current[5][7], 3300);
   assert.equal(parseSnapshot(Papa.unparse(data.Current)).quality.pending.length, 0);
+});
+
+test("a failed daily fund advances only the successful ETF refresh timestamp", () => {
+  const { app, data } = tracker();
+  app.refreshTracker();
+  const old = "2024-02-25T12:00:00.000Z";
+  data.Current[0][5] = data.Current[0][7] = old;
+  const original = app.investmentQuote_;
+  app.investmentQuote_ = (fund, mode) => {
+    if (fund.id === "F") throw Error("Daily quote unavailable");
+    return original(fund, mode);
+  };
+  app.refreshTracker();
+  assert.equal(data.Current[0][5], old);
+  assert.ok(Date.parse(data.Current[0][7]) > Date.parse(old));
+});
+
+test("wrong, malformed or future ETF quotes cannot replace Prices or advance either timestamp", () => {
+  const { app, data } = tracker();
+  app.refreshTracker();
+  const old = "2024-02-25T12:00:00.000Z";
+  data.Current[0][5] = data.Current[0][7] = old;
+  const original = app.investmentQuote_;
+  const stored = structuredClone(data.Prices[1]);
+  for (const change of [
+    { symbol: "B" },
+    { priceDate: "2024-02-30" },
+    { priceDate: tuesday, status: "FORWARD_DATED" },
+  ]) {
+    app.investmentQuote_ = (fund, mode) => {
+      const quote = original(fund, mode);
+      return fund.id === "A" ? { ...quote, ...change } : quote;
+    };
+    app.refreshTracker();
+    assert.deepEqual(data.Prices[1], stored);
+    assert.equal(data.Current[0][5], old);
+    assert.equal(data.Current[0][7], old);
+    assert.equal(JSON.parse(data.Current[1][39]).find((e) => e.id === "A").result, "Failed");
+  }
+});
+
+test("removing a holding clears obsolete investments without erasing adjacent cash data", () => {
+  const { app, data } = tracker();
+  app.refreshTracker();
+  const last = data.Current.findLastIndex((row) => row[3]);
+  data.Current[last][22] = "cash account";
+  data.Holdings.pop();
+  app.recalculateTracker();
+  assert.deepEqual(data.Current[last].slice(0, 22), Array(22).fill(""));
+  assert.equal(data.Current[last][22], "cash account");
+});
+
+test("workbook setup extends old headers, preserves balances and refuses conflicting columns", () => {
+  const app = appsScript();
+  const headers = structuredClone(app.trackerHeaders_());
+  const data = { Accounts: [headers.Accounts.slice(0, 6), ["P", "A", "North", "ISA", "", "owner"]] };
+  const book = {
+    getUrl: () => "fixture",
+    getSheetByName: (name) => data[name] && sheet(data[name]),
+    insertSheet(name) {
+      assert.equal(data[name], undefined);
+      data[name] = [];
+      return sheet(data[name]);
+    },
+  };
+  const properties = new Map([["trackerSpreadsheetId", "fixture"]]);
+  app.PropertiesService = { getUserProperties: () => ({ getProperty: (key) => properties.get(key) }) };
+  let releases = 0;
+  app.LockService = {
+    getUserLock: () => ({
+      waitLock() {},
+      releaseLock() {
+        releases++;
+      },
+    }),
+  };
+  app.SpreadsheetApp = {
+    openById(id) {
+      assert.equal(id, "fixture");
+      return book;
+    },
+    flush() {},
+    newDataValidation: () => ({
+      requireValueInRange() {
+        return this;
+      },
+      setAllowInvalid(value) {
+        assert.equal(value, false);
+        return this;
+      },
+      build() {
+        return {};
+      },
+    }),
+  };
+  app.setupTracker();
+  for (const [name, row] of Object.entries(headers)) assert.deepEqual(data[name][0], row);
+  assert.deepEqual(data.Balances[1], ["P", "", "", ""]);
+  data.Balances[1] = ["P", monday, 12, 0];
+  const snapshot = structuredClone(data);
+  app.setupTracker();
+  assert.deepEqual(data, snapshot);
+  data.Accounts[0][1] = "Wrong";
+  assert.throws(() => app.setupTracker(), /Unexpected column order in Accounts/);
+  data.Accounts[0][1] = "";
+  assert.throws(() => app.setupTracker(), /unnamed columns in Accounts/);
+  data.Accounts[0] = headers.Accounts;
+  data.Balances[0][2] = "Wrong";
+  assert.throws(() => app.setupTracker(), /Balances column headings/);
+  assert.deepEqual(data.Balances[1], snapshot.Balances[1]);
+  assert.equal(releases, 5);
+});
+
+test("instrument configuration requires unique IDs and explicit boolean forward permission", () => {
+  const app = appsScript();
+  const rows = [["ID"], ["", ""], ["X", "Example"]];
+  const book = { getSheetByName: () => sheet(rows) };
+  for (const input of ["TRUE", 1, false, true]) {
+    rows[2][15] = input;
+    assert.equal(app.instruments_(book).get("X").forward, input === true);
+  }
+  rows.push(["X", "Other"]);
+  assert.throws(() => app.instruments_(book), /duplicate ID/);
+  rows[3] = ["", "Other"];
+  assert.throws(() => app.instruments_(book), /Missing or duplicate ID/);
 });

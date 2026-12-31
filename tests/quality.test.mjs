@@ -235,3 +235,134 @@ test("manual sections and empty owner views have no price checks even with pendi
     assert.equal(report.pending.length, 1);
   }
 });
+
+test("approval requires the exact workbook edit and a valid recent quarantine", () => {
+  const app = appsScript();
+  const now = Date.parse("2026-01-03T12:00Z");
+  app.Date = class extends Date {
+    static now() {
+      return now;
+    }
+  };
+  const entry = [new Date(now).toISOString(), "Investments", "X", "Feed", "", 100, 140, 0.4, "Quarantined"];
+  let values = entry;
+  let saved;
+  app.auditSheet_ = () => ({
+    getRange: (r, c, h, w) => {
+      assert.deepEqual([r, c, h, w], [3, 1, 1, 12]);
+      return { getValues: () => [values] };
+    },
+  });
+  app.PropertiesService = {
+    getUserProperties: () => ({
+      setProperty: (key, json) => {
+        saved = [key, JSON.parse(json)];
+      },
+    }),
+  };
+  const edit = (value = "APPROVE", column = 12, row = 3) =>
+    app.approveQuote_({ value, range: { getColumn: () => column, getRow: () => row, setValue() {} } });
+  edit("approve");
+  edit("APPROVE", 11);
+  edit("APPROVE", 12, 1);
+  assert.equal(saved, undefined);
+  for (const [index, bad] of [
+    [1, "Crypto"],
+    [8, "Updated"],
+    [5, 0],
+    [6, 0],
+    [0, new Date(now - 86400000).toISOString()],
+    [0, "invalid"],
+  ]) {
+    values = [...entry];
+    values[index] = bad;
+    assert.throws(() => edit(), /quarantined/);
+    assert.equal(saved, undefined);
+  }
+  values = entry;
+  edit();
+  assert.deepEqual(saved, [
+    "review:Investments:X",
+    { previous: 100, candidate: 140, source: "Feed", expires: now + 86400000 },
+  ]);
+});
+
+test("one-time approvals bind the source, baseline, expiry and both edges of the 1% tolerance", () => {
+  const app = appsScript();
+  const now = Date.now();
+  app.Date = class extends Date {
+    static now() {
+      return now;
+    }
+  };
+  const event = { group: "Investments", id: "X", source: "Feed", previous: 100, candidate: 200 };
+  for (const [change, expires, expected] of [
+    [{ source: "Other" }, now + 1, false],
+    [{ previous: 99 }, now + 1, false],
+    [{}, now - 1, false],
+    [{ candidate: 198 }, now, true],
+    [{ candidate: 202 }, now, true],
+    [{ candidate: 197.99 }, now, false],
+    [{ candidate: 202.01 }, now, false],
+  ]) {
+    const entries = new Map([
+      ["review:Investments:X", JSON.stringify({ source: "Feed", previous: 100, candidate: 200, expires })],
+    ]);
+    app.PropertiesService = {
+      getUserProperties: () => ({
+        getProperty: (key) => entries.get(key),
+        deleteProperty: (key) => entries.delete(key),
+      }),
+    };
+    assert.equal(app.consumeReview_({ ...event, ...change }), expected);
+    assert.equal(entries.size, 0);
+  }
+  assert.equal(
+    app.assessQuote_(event, null, () => {
+      throw Error("offline");
+    }),
+    false,
+  );
+  assert.equal(event.result, "Quarantined");
+});
+
+test("a repeated same-date warning persists until a new quote and failures keep the last success", () => {
+  const app = appsScript();
+  const state = new Map(),
+    events = [];
+  const first = {
+    group: "Investments",
+    id: "X",
+    date: "2026-01-01",
+    previous: 100,
+    candidate: 112,
+    result: "Large move",
+    movement: 0.12,
+    full: true,
+  };
+  const record = (change, accept = true) => {
+    app.recordCheck_(
+      state,
+      events,
+      { ...first, full: false, previous: 112, result: "Unchanged", movement: 0, ...change },
+      accept,
+      Date.now(),
+    );
+    return state.get("X");
+  };
+  const initial = record(first);
+  const repeated = record({});
+  assert.equal(repeated.result, "Large move");
+  assert.equal(repeated.movement, 0.12);
+  assert.equal(repeated.changed, initial.changed);
+  assert.equal(repeated.fullAttempt, initial.attempt);
+  assert.equal(events.at(-1).result, "Unchanged");
+  const next = record({ date: "2026-01-02" });
+  assert.equal(next.result, "Unchanged");
+  assert.equal(next.movement, 0);
+  const failed = record({ result: "Failed", candidate: undefined, date: "", reason: "HTTP 503" }, false);
+  assert.equal(failed.success, next.success);
+  assert.equal(failed.date, next.date);
+  assert.equal(failed.changed, initial.changed);
+  assert.equal(failed.reason, "HTTP 503");
+});

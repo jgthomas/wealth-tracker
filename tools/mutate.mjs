@@ -1,4 +1,4 @@
-import { mkdtempSync, cpSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, globSync, mkdtempSync, cpSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { scripts } from "../tests/apps-script.mjs";
@@ -8,9 +8,9 @@ const targets = [
   ...scripts.map((s) => "src/" + s + ".gs"),
   ...["portfolio", "fees", "quality", "freshness"].map((s) => "dashboard/" + s + ".ts"),
 ];
-const [selection = "src/CurrentFunds.gs"] = process.argv.slice(2);
+const [selection = "all"] = process.argv.slice(2);
 const [file, range] = selection.split(":");
-if (!targets.includes(file) || !/^([^:]+)(:\d+-\d+)?$/.test(selection))
+if (selection !== "all" && (!targets.includes(file) || !/^([^:]+)(:\d+-\d+)?$/.test(selection)))
   throw Error("Select a module and optional :start-end from " + targets.join(", "));
 
 // Stryker recognises JS extensions. Rename only the isolated copies used by the VM.
@@ -35,13 +35,30 @@ try {
     });
     if (path.endsWith(".gs")) renameSync(dir + "/" + path, dir + "/" + path + ".js");
   }
+  const full = selection === "all";
+  if (full) {
+    for (const name of ["fees.test.mjs", ...globSync("tests/*.test.mjs", { cwd: dir })]) {
+      const file = resolve(dir, name);
+      writeFileSync(
+        file,
+        readFileSync(file, "utf8").replace(
+          'import test from "node:test";',
+          "const test=globalThis.registerCalculation;",
+        ),
+      );
+    }
+  }
   const config = {
-    mutate: [file + (file.endsWith(".gs") ? ".js" : "") + (range ? ":" + range : "")],
-    testRunner: "command",
+    mutate: (selection === "all" ? targets : [file]).map(
+      (path) => path + (path.endsWith(".gs") ? ".js" : "") + (range ? ":" + range : ""),
+    ),
+    jsonReporter: { fileName: resolve("reports/mutation.json") },
+    testRunner: full ? "calculations" : "command",
+    plugins: [resolve("tools/mutation-runner.mjs")],
     commandRunner: { command: "node --test --test-isolation=none tests/*.test.mjs fees.test.mjs" },
-    coverageAnalysis: "off",
-    concurrency: 2,
-    reporters: ["clear-text", "html"],
+    coverageAnalysis: full ? "perTest" : "off",
+    concurrency: 3,
+    reporters: ["clear-text", "html", "json", "progress"],
     htmlReporter: { fileName: resolve("reports/mutation.html") },
   };
   writeFileSync(dir + "/stryker.conf.json", JSON.stringify(config));

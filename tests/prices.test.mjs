@@ -36,7 +36,7 @@ test("GBP is unchanged and GBX converts once to pounds", () => {
 });
 
 test("an incomplete close uses both historical fields together", () => {
-  for (const fields of [{ OFF_CLS_DT: "-" }, { OFF_CLOSE: null }]) {
+  for (const fields of [{ OFF_CLS_DT: "-" }, { OFF_CLOSE: null }, { OFF_CLS_DT: "" }, { OFF_CLOSE: "" }]) {
     const quote = exchange("GBP", fields);
     assert.equal(quote.priceDate, "2024-02-28");
     assert.equal(quote.priceGBP, 101);
@@ -123,7 +123,7 @@ test("pension prefers tomorrow when published, falls back to today and fails if 
   assert.throws(() => script.pensionPrice_(pension), /No usable/);
 });
 
-function fidelity(body, status = 200) {
+function fidelity(body, status = 200, direct = false) {
   const app = appsScript();
   const fund = {
     id: "F",
@@ -142,7 +142,7 @@ function fidelity(body, status = 200) {
       getContentText: () => body,
     }),
   };
-  return app.marketPrices_([fund], "all")[0];
+  return direct ? app.factsheetPrice_(fund) : app.marketPrices_([fund], "all")[0];
 }
 
 const html = readFileSync(new URL("./fixtures/factsheet.html", import.meta.url), "utf8");
@@ -190,7 +190,7 @@ test("Fidelity rejects 31 February even when the normalised date is in the past"
 });
 
 test("generated equivalent listings in GBP and GBX agree", () => {
-  fc.assert(
+  return fc.assert(
     fc.property(fc.integer({ min: 1, max: 10000000 }), (pence) => {
       const gbp = exchange("GBP", { OFF_CLOSE: String(pence / 100) });
       const gbx = exchange("GBX", { OFF_CLOSE: String(pence) });
@@ -199,4 +199,179 @@ test("generated equivalent listings in GBP and GBX agree", () => {
     }),
     { seed: 7102, numRuns: 100 },
   );
+});
+
+test("pension configuration and date guards reject bad requests before network access", () => {
+  const app = appsScript();
+  const calls = [];
+  app.fetchRoyalLondon_ = (_, day, earlier) => calls.push([day, earlier]);
+  for (const bad of [
+    { guid: "" },
+    { sedol: "" },
+    { isin: "" },
+    { name: "" },
+    { sourceId: "OTHER" },
+    { currency: "USD" },
+    { denomination: "GBP" },
+    { basis: "Offer" },
+  ])
+    assert.throws(() => app.pensionPrice_({ ...pension, ...bad }), /settings/);
+  for (const day of ["2024-03-01", "2024-02-30", "2024-2-09", "2024-02-29x", null])
+    assert.throws(() => app.pensionPrice_(pension, day), /future date/);
+  app.pensionPrice_(pension, "2024-02-29");
+  app.pensionPrice_(pension, "2024-01-01");
+  app.pensionPrice_({ ...pension, forward: false });
+  assert.deepEqual(calls, [
+    ["2024-02-29", false],
+    ["2024-01-01", false],
+    ["2024-02-29", true],
+  ]);
+  assert.equal(app.nextCalendarDay_("2026-12-31"), "2027-01-01");
+});
+
+test("fund centre request binds the configured widget, identifier and effective date", () => {
+  const app = appsScript();
+  const settings = { fundCentreClient: "client", fundListWidget: "list" };
+  app.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => settings[k] }) };
+  const row = { ...pension, bidPrice: "123.45p", offerPrice: "123.45p", priceDate: "28/02/2024" };
+  const rows = [row];
+  app.UrlFetchApp = {
+    fetch: (url, options) => {
+      assert.equal(url, "https://investmentdesktop.fundslibrary.net/fundcentre/client");
+      assert.equal(options.method, "post");
+      assert.equal(options.followRedirects, false);
+      assert.equal(options.contentType, "application/json");
+      const { Filter, Widgets, ClientId, Variant } = JSON.parse(options.payload);
+      assert.equal(Variant, "pension");
+      assert.equal(ClientId, "client");
+      assert.deepEqual(Widgets, [{ Id: "list", Name: "fund-list" }]);
+      assert.equal(Filter.name, "pension-funds");
+      assert.deepEqual(Filter.search.fieldNames, ["staticData.identification.sedolCode"]);
+      assert.equal(Filter.search.fieldValue, pension.sedol);
+      assert.equal(Filter.filters[0].fieldValue, "2024-02-28");
+      assert.equal(Filter.filters[0].filterType, "DateSelect");
+      return {
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({ layouts: [{ layout: { contents: rows } }] }),
+      };
+    },
+  };
+  const fetch = () => app.pensionPrice_(pension, "2024-02-28");
+  assert.deepEqual(structuredClone(fetch()), {
+    isin: pension.isin,
+    sedol: pension.sedol,
+    fundName: pension.name,
+    priceDate: "2024-02-28",
+    bidGBX: 123.45,
+    bidGBP: 1.2345,
+    offerGBX: 123.45,
+    currency: "GBP",
+    source: "Royal London",
+    requested: "2024-02-28",
+    status: "MATCH",
+  });
+  rows.push(row);
+  assert.throws(fetch, /one fund row/);
+  rows.length = 0;
+  assert.throws(fetch, /one fund row/);
+  settings.fundListWidget = "";
+  assert.throws(fetch, /Properties/);
+  for (const bidPrice of ["0.00p", "123.4p", "123.456p", "123x45p", "-123.45p", "123.45px"])
+    assert.throws(() => quote({ bidPrice }), /price/);
+  assert.throws(() => quote({ priceDate: "01/03/2024" }, true), /Requested/);
+});
+
+test("provider configuration rejects unsupported price bases and mismatched listings", () => {
+  const app = appsScript();
+  const fund = {
+    id: "F",
+    isin: "TEST",
+    slug: "example",
+    basis: "Last buy/sell",
+    sourceId: "TEST",
+    denomination: "GBP",
+  };
+  for (const change of [
+    { basis: "NAV" },
+    { sourceId: "other" },
+    { denomination: "GBX" },
+    { slug: "" },
+    { slug: "/example" },
+    { slug: "example?" },
+  ])
+    assert.throws(() => app.factsheetPrice_({ ...fund, ...change }), /settings/);
+  for (const change of [
+    { basis: "Bid" },
+    { sourceId: "ABCX.L?" },
+    { sourceId: "/ABC.L" },
+    { sourceId: "ABCXL" },
+  ])
+    assert.throws(
+      () => app.exchangePrice_({ basis: "Official close", sourceId: "ABC.L", ...change }),
+      /exchange source/,
+    );
+  for (const bad of ["", 0, -1, "1.", "1e2", "1.5x", " 3"])
+    assert.throws(() => exchange("GBP", { OFF_CLOSE: bad, HST_CLOSE: bad }), /invalid price/);
+});
+
+test("full market refresh includes daily listings but skips stored and pension prices", () => {
+  const app = appsScript();
+  const daily = {
+    id: "D",
+    source: "London Stock Exchange",
+    refresh: "Daily",
+    currency: "GBP",
+    denomination: "GBP",
+  };
+  app.trackerBook_ = () => ({});
+  app.instruments_ = () => [daily, { ...daily, id: "S", refresh: "Stored" }, { source: "Royal London" }];
+  const calls = [];
+  app.exchangePrice_ = (fund) => {
+    calls.push(fund.id);
+    return { amount: "12", priceDate: "2024-02-29" };
+  };
+  const prices = app.getCurrentFundPrices();
+  assert.deepEqual(calls, ["D"]);
+  assert.deepEqual(
+    Array.from(prices, (p) => p.symbol),
+    ["D"],
+  );
+});
+
+test("unsupported currencies, denominations and providers fail before fetching", () => {
+  const app = appsScript();
+  const fund = { id: "D", source: "London Stock Exchange", currency: "GBP", denomination: "GBP" };
+  const read = (changes) => app.marketPrices_([{ ...fund, ...changes }], "all");
+  for (const changes of [{ currency: "USD" }, { denomination: "EUR" }])
+    assert.throws(() => read(changes), /Unsupported price units for D/);
+  assert.throws(() => read({ source: "Unknown" }), /Unsupported price source for D/);
+});
+
+test("price requests reject redirects and missing exchange data explicitly", () => {
+  const app = appsScript();
+  app.UrlFetchApp = {
+    fetch: (_url, options) => {
+      assert.equal(options.followRedirects, false);
+      assert.equal(options.muteHttpExceptions, true);
+      return { getResponseCode: () => 302 };
+    },
+  };
+  assert.throws(() => app.readPricePage_("https://example.invalid/"), /HTTP 302/);
+  app.readPricePage_ = () => '{"data":null}';
+  assert.throws(
+    () => app.exchangePrice_({ id: "D", ticker: "D", basis: "Official close" }),
+    /unexpected listing/,
+  );
+});
+
+test("exchange closes require a complete date and pad single-digit days", () => {
+  assert.equal(exchange("GBP", { OFF_CLS_DT: "2 January 2024" }).priceDate, "2024-01-02");
+  for (const OFF_CLS_DT of ["as of 2 January 2024", "2 January 2024 UTC", "unknown"])
+    assert.throws(() => exchange("GBP", { OFF_CLS_DT }), /missing close date/);
+});
+
+test("factsheet parser separates adjacent tags and rejects impossible effective dates", () => {
+  const compact = html.replace(/>\s+</g, "><").replace("26 Feb", "3 Feb");
+  assert.equal(fidelity(compact, 200, true).priceDate, "2024-02-03");
+  assert.throws(() => fidelity(html.replace("26 Feb", "30 Feb"), 200, true), /invalid date/);
 });

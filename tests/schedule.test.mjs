@@ -252,3 +252,31 @@ test("morning cash rollover and investment refresh run independently and propaga
   assert.throws(() => app.scheduledFullRefresh(), /cash invalid/);
   assert.equal(attempts, 4);
 });
+
+test("edit checks distinguish missing required cells from zero and optional fields", () => {
+  const app = appsScript();
+  for (const [name, row, required] of [
+    ["Holdings", ["P", "X", "2024-02-29", 0], [0, 1, 2, 3]],
+    ["Accounts", ["P", "A", "Provider", "ISA", "", "owner"], [0, 1, 2, 3, 5]],
+    ["Instruments", ["X", "Example", "", "", "", "", "GBP", "GBX", "Feed", "", "Bid"], [0, 1, 6, 7, 8, 10]],
+    ["Fees", ["Platform", "Example", 0, 0, "", 0, "Separate"], [0, 1, 2, 3, 5, 6]],
+    ["Fees", ["Platform", "Example", 0, "", "", 0, "All-in"], [0, 1, 2, 5, 6]],
+    ["Fees", ["Fund", "X", 0, "", "", "", ""], [0, 1, 2]],
+    ["Owners", ["owner", "Example", "", ""], [0, 1]],
+  ]) {
+    assert.equal(app.incompleteEdit_(name, row), false, name);
+    assert.equal(
+      app.incompleteEdit_(
+        name,
+        row.map(() => ""),
+      ),
+      false,
+      name,
+    );
+    for (const index of required) {
+      const partial = [...row];
+      partial[index] = "";
+      assert.equal(app.incompleteEdit_(name, partial), true, name + " column " + index);
+    }
+  }
+});

@@ -70,19 +70,24 @@ Secret scanning remains separate. No Google or Cloudflare access is needed.
 
 ## Local mutation testing
 
-Run a focused check after editing a calculation and its tests. Examples follow.
+Run the full suite by default, or specify a module or line range for a focused check.
 
 ```sh
+npm run mutate
 npm run mutate -- src/CurrentFunds.gs:29-29
 npm run mutate -- dashboard/fees.ts
 ```
 
-Without a target the command checks the entire CurrentFunds module. Check line
-numbers after edits. The command rejects CI and runs independently of all routine
-checks. Stryker copies allowlisted calculations and tests to a temporary directory,
-using a JavaScript suffix for the Apps Script copies. The VM receives only the
-active mutation selector. The command runner runs the calculation suites for each
-mutation, so full modules can be slow. Open `reports/mutation.html` after a run.
+Check line numbers after edits. Mutation testing is disabled in CI and runs independently of routine checks. Stryker copies allowlisted calculations and tests to a temporary directory,
+using a JavaScript suffix for the Apps Script copies. Single targets use the Node test runner for each mutation.
+
+The default run (also `npm run mutate -- all`) covers all allowlisted calculation modules. A local adapter
+records coverage per test and reruns the relevant cases for each mutation.
+It registers plain `test(name, callback)` cases in the temporary copies.
+Keep callbacks independent of Node test hooks and context, and return or await
+asynchronous assertions. Use a single target to cross-check results with Node.
+
+Open `reports/mutation.html` or inspect `reports/mutation.json` after a run.
 Inspect survivors for equivalent behaviour or missing assertions, improve tests
 and repeat. The next run replaces the report.
 
