@@ -5,11 +5,16 @@ For a single suite use e.g. `node --test tests/portfolio.test.mjs`.
 
 The tests run offline with fictional data. No Google login, Cloudflare credentials,
 live price requests or spreadsheet exports are required. The Apps Script harness
-loads only named source files and fixes the simulated current day to 29 February 2024.
+loads only named source files. The default test date is 29 February 2024.
+Use `node --test --test-isolation=none` to see individual assertions when Node reports only file totals.
+The Fidelity invalid-calendar-date case is an executable TODO. Node reports the known
+assertion failure without blocking CI until strict date validation is implemented.
 
 - `tests/portfolio.test.mjs` follows values from dated holdings, prices and balances through Current and CSV to the dashboard totals.
 - `tests/schedule.test.mjs` checks trigger installation, stored timestamps, UK clock changes and overdue warnings.
-- `tests/prices.test.mjs` checks exchange and pension quotes, units and date selection.
+- `tests/prices.test.mjs` checks exchange, Fidelity and pension quotes, units and date selection.
+- `tests/refresh.test.mjs` simulates provider HTTP responses and spreadsheet writes, then checks the £5,939 fictional portfolio through raw and formatted Current inputs. A second scenario advances the date across pension publication, withdrawal, confirmation, outage and recovery. A full outage currently aborts the refresh. The stale label appears after a stored-price recalculation.
+- `tests/crypto.test.mjs` covers migration, quote freshness, redemption and multi-owner aggregation.
 - `fees.test.mjs` checks annual charges, minimums, caps, offsets and weighting.
 - `worker/access.test.mjs` uses temporary keys and simulated network responses to check access and the Sheets range.
 

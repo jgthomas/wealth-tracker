@@ -127,3 +127,30 @@ test("setup backs up the pair once, edits reuse prices, and deleted holdings lea
   assert.equal(state.current[1][7],"Refresh failed");
   assert.equal(state.source[1][2],2);
 });
+
+test("market and redemption timestamps accept the exact freshness limits independently", () => {
+  const ctx = appsScript();
+  const raw = "0x"+(1250000000000000000n).toString(16).padStart(64,"0");
+  for (const [seconds,valid] of [[1099,false],[1100,true],[2060,true],[2061,false]]) {
+    const prices = {a:{gbp:10,last_updated_at:seconds},b:{gbp:12,last_updated_at:2000}};
+    const rpc = [{id:1,result:raw},{id:2,result:{timestamp:"0x"+seconds.toString(16)}}];
+    for (const responses of [rpc,[...rpc].reverse()]) {
+      const quotes = ctx.cryptoQuotes_(["a","b"],prices,responses,2000000,"b");
+      assert.equal(quotes.has("a"),valid);
+      assert.equal(quotes.get("b").price,12);
+      assert.equal(quotes.get("b").rate,valid ? 1.25 : 0);
+      assert.equal(quotes.get("b").status,valid ? "OK" : "Redemption unavailable");
+    }
+  }
+});
+
+test("malformed contract replies cannot inflate market value or invent a redemption rate", () => {
+  const ctx = appsScript();
+  for (const result of ["0x1","0x"+"0".repeat(64),"0x"+"z".repeat(64),null]) {
+    const rpc = [{id:1,result},{id:2,result:{timestamp:"0x7d0"}}];
+    const quotes = ctx.cryptoQuotes_(["b"],{b:{gbp:12,last_updated_at:2000}},rpc,2000000,"b");
+    assert.equal(quotes.get("b").price,12);
+    assert.equal(quotes.get("b").status,"Redemption unavailable");
+    assert.equal(quotes.get("b").rate,0);
+  }
+});

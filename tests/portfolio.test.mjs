@@ -237,3 +237,21 @@ test("House uses one effective date alongside other Current sections", () => {
     assert.equal(houseEquity(house,"Sam"),null);
   }
 });
+
+test("emergency coverage is conservative and monotone at whole-month boundaries", () => {
+  for (const pence of [1,3,99,100,12345,300001]) {
+    for (const months of [1,2,6,12,36]) {
+      for (const delta of [-1,0,1,Math.ceil(pence/2)]) {
+        const amount = (months*pence+delta)/100;
+        const {full,half} = cashCoverage(amount,pence/100);
+        assert.equal(full,months+Math.floor(delta/pence));
+        assert.ok(half === 2*full || half === 2*full+1);
+        const moreCash = cashCoverage(amount+0.01,pence/100);
+        const higherCost = cashCoverage(amount,(pence+1)/100);
+        assert.ok(moreCash.full >= full && moreCash.half >= half);
+        assert.ok(higherCost.full <= full && higherCost.half <= half);
+      }
+    }
+  }
+  for (const expenses of [0,-1,NaN,Infinity,null]) assert.equal(cashCoverage(100,expenses),null);
+});

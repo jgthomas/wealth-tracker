@@ -94,3 +94,18 @@ test('fund fee savings include exactly 0.10 percentage points and exclude smalle
   assert.deepEqual(feeSavings([held], [held, below]), []);
   assert.deepEqual(feeSavings([held], [held, below, exact]).map(r => r.to), ['C']);
 });
+
+test('platform minimum and cap switch at the exact thresholds before penny rounding', () => {
+  for (const [value,charge] of [
+    [24999.99,50],[25000,50],[25000.01,50.00002],
+    [209999.99,419.99998],[210000,420],[210000.01,420],
+  ]) close(calculate([row(value)]).items[0].platform,charge);
+});
+
+test('all-in offset can cancel the gross charge but cannot exceed it', () => {
+  const estimate = share => calculate([row(500)], [['Platform','A',0.004,'','',share,'All-in']]);
+  assert.equal(estimate(0.004).complete,true);
+  close(estimate(0.004).net,0);
+  assert.equal(estimate(0.0041).complete,false);
+  assert.equal(calculate([row(1)], [...rules,rules[0]]).complete,false);
+});

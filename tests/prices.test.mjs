@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appsScript } from "./apps-script.mjs";
@@ -69,3 +70,43 @@ test("pension prefers tomorrow when published, falls back to today and fails if 
   script.fetchRoyalLondon_ = () => { throw Error("Unavailable"); };
   assert.throws(() => script.pensionPrice_(pension), /No usable/);
 });
+
+function fidelity(body, status = 200) {
+  const app = appsScript();
+  const fund = {id:"F", isin:"TEST00000001", sourceId:"TEST00000001", sedol:"FAKE001",
+    slug:"example", denomination:"GBP", currency:"GBP", source:"Fidelity UK", basis:"Last buy/sell"};
+  app.UrlFetchApp = { fetch: () => ({
+    getResponseCode: () => status, getContentText: () => body,
+  }) };
+  return app.marketPrices_([fund],"all")[0];
+}
+
+const html = readFileSync(new URL("./fixtures/factsheet.html", import.meta.url), "utf8");
+
+test("Fidelity selects the labelled price, tolerates whitespace and validates leap day", () => {
+  const quote = fidelity(html.replace("£20.00","£293.2816").replace("26 Feb","29 Feb")
+    .replace("Last buy/sell price","Last   buy/sell\n price"));
+  assert.equal(quote.price,293.2816);
+  assert.equal(quote.priceGBP,293.2816);
+  assert.equal(quote.priceDate,"2024-02-29");
+  assert.equal(quote.status,"MATCH");
+  assert.equal(fidelity(html).status,"EARLIER_DATE_REVIEW_REQUIRED");
+});
+
+test("Fidelity rejects incorrect identities, denominations, prices, dates and response formats", () => {
+  for (const [field,replacement] of [
+    ["FAKE001","OTHER"],["TEST00000001","OTHER"],["Prices in GBP","Prices in USD"],
+    ["£20.00","$20.00"],["£20.00",""],["£20.00","£0"],["£20.00","£-1"],
+    ["£20.00","£12.3.4"],["26 Feb 2024","1 Mar 2024"],["Prices updated as at","Updated"],
+  ]) assert.throws(()=>fidelity(html.replace(field,replacement)), /missing|invalid price|invalid date/,field);
+  for (const body of ["","<html>Access denied</html>",'{"price":20}'])
+    assert.throws(()=>fidelity(body),/fields missing/);
+  for (const status of [302,403,429,503])
+    assert.throws(()=>fidelity(html,status),new RegExp("HTTP "+status));
+});
+
+// Known defect. Keep the desired assertion executable until strict parsing lands.
+test("Fidelity rejects 31 February even when the normalised date is in the past",
+  {todo:"Batch 2: validate the original day before JavaScript normalises it"}, () => {
+    assert.throws(()=>fidelity(html.replace("26 Feb 2024","31 Feb 2023")),/invalid date/);
+  });
