@@ -330,7 +330,7 @@ function renderCrypto() {
     ${!data.token ? "" : !data.token.rate ? '<section><h2>Redemption rate unavailable</h2></section>' : `<section><h2>${base} after redemption</h2><div class="coverage">
       <div>${base} per ${escape(data.token.symbol)}<b>${quantity(data.token.rate)}</b></div>
       <div>From ${escape(data.token.symbol)}<b>${quantity(data.redeemed)} ${base}</b></div>
-      <div>Total including ${base} held<b>${quantity(data.equivalent)} ${base}</b></div>
+      <div>Total ${base}<b>${quantity(data.equivalent)} ${base}</b></div>
     </div></section>`}`;
   icons();
 }
