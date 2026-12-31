@@ -95,6 +95,9 @@ test("setup backs up the pair once, edits reuse prices, and deleted holdings lea
   };
   const output = {getMaxRows:()=>100,getMaxColumns:()=>38,getLastRow:()=>state.current.length,
     getRange:(r,c)=>r===1 && c===29 ? {getValues:()=>state.current,setValues:v=>{state.current=v;}} : chain};
+  const checks = new Map();
+  ctx.qualityState_=()=>checks;
+  ctx.saveQuality_=()=>{};
   ctx.trackerBook_=()=>({getSheetByName:name=>name==="Current"?output:sheet});
   ctx.cryptoConfig_=()=>pair;
   ctx.tableRows_=()=>[[1,"Alex"],[2,"Robin"]];
@@ -122,7 +125,8 @@ test("setup backs up the pair once, edits reuse prices, and deleted holdings lea
   ctx.updateCrypto_("edit");
   assert.ok(state.current[4].every(v=>v===""));
   ctx.fetchCrypto_=()=>new Map();
-  assert.throws(()=>ctx.refreshCrypto(),/incomplete/);
+  ctx.refreshCrypto();
+  assert.equal(checks.get("lumen").result,"Failed");
   assert.equal(state.current[1][5],3600);
   assert.equal(state.current[1][7],"Refresh failed");
   assert.equal(state.source[1][2],2);

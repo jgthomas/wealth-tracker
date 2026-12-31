@@ -1,4 +1,5 @@
 import { annualFees, feeSavings } from "./fees.mjs";
+import { qualityReport, staleMarketDate } from "./quality.mjs";
 import { refreshStatus } from "./freshness.mjs";
 import { cashTotal, cryptoForOwner, houseEquity, cashForOwner, cashCoverage, parseSnapshot, sum, percent, groups, accountSplit, portfolio, unitTotal } from "./portfolio.mjs";
 import "@fontsource-variable/dm-sans";
@@ -147,12 +148,13 @@ function drawAccountSplit() {
     .join("");
 }
 
-function valuationDateLabel(daysAgo, manual) {
+function valuationDateLabel(daysAgo, manual, date) {
   if (manual) return "<small>Balance date</small>";
   if (daysAgo === 0) return "<small>Today’s price</small>";
   if (daysAgo < 0) return '<small class="Forward">Forward-dated price</small>';
   const when = daysAgo === 1 ? "yesterday" : daysAgo + " days ago";
-  return `<small class="Earlier">Valued using the price from ${when}</small>`;
+  const stale = staleMarketDate(date,new Date());
+  return `<small class="${stale ? "Earlier" : ""}">Valued using the price from ${when}</small>`;
 }
 
 function holdings(items, byAccount) {
@@ -178,7 +180,7 @@ function holdings(items, byAccount) {
         ? "Manual balance"
         : `${hidden ? "••••" : r.units} units<small>£${r.price} per unit</small>`;
       const daysAgo = (Date.parse(today) - Date.parse(r.date)) / 86400000;
-      const detail = valuationDateLabel(daysAgo, r.manual);
+      const detail = valuationDateLabel(daysAgo, r.manual, r.date);
       return `<div class="holding"><b>${escape(r.displayName)}<small>${escape(account)}</small></b>
       <span>${quantity}</span><span>${date}${detail}</span><b>${money(r.value)}</b></div>`;
     })
@@ -290,7 +292,7 @@ let house = null;
 let cryptoBalance = null;
 let section = "Investments";
 function renderCrypto() {
-  const data = cryptoForOwner(cryptoBalance, owner);
+  const data = cryptoForOwner(cryptoBalance || [], owner);
   const tracked = Boolean(data);
   $("h1").textContent = owner ? owner + "’s crypto" : "Crypto overview";
   $("#overview").hidden = tracked && data.error === true;
@@ -310,14 +312,14 @@ function renderCrypto() {
     return;
   }
   if (data.error) {
-    cashPanel.innerHTML = '<div class="cash-placeholder">Check crypto units and prices in Sheets</div>';
+    cashPanel.innerHTML = '<div class="cash-placeholder">Crypto valuation unavailable. Check units and prices in Sheets.</div>';
     return;
   }
   const base = data.token ? escape(data.token.target) : "";
   const quantity = n => hidden ? "••••" : n.toLocaleString("en-GB", {maximumFractionDigits: 8});
   const sample = !cloudflare && !source;
   const age = Date.now() - Date.parse(data.stamp);
-  const warning = data.failed ? "Refresh failed · " : age > 5400000 || age < -60000 ? "Stale prices · " : "";
+  const warning = currentSnapshot?.quality ? "" : data.failed ? "Refresh failed · " : age > 5400000 || age < -60000 ? "Stale prices · " : "";
   status.classList.toggle("overdue", !sample && !!warning);
   status.textContent = sample ? "Illustrative prices" : warning + "Prices dated " +
     new Date(data.stamp).toLocaleString("en-GB", {dateStyle:"medium", timeStyle:"short"});
@@ -421,9 +423,9 @@ function renderHouse() {
 
 function render() {
   const available = new Set(["Investments"]);
-  if (cash.length) available.add("Cash");
+  if (cash.length || currentSnapshot?.quality?.pending.some(p=>p.name==="Cash")) available.add("Cash");
   if (house) available.add("House");
-  if (cryptoBalance) available.add("Crypto");
+  if (cryptoBalance || currentSnapshot?.quality?.pending.some(p=>p.name==="Crypto")) available.add("Crypto");
   if (!available.has(section)) section = "Investments";
   if (available.size > 1 && !sections.isConnected) {
     ownerNav.before(sections);
@@ -439,7 +441,6 @@ function render() {
   cashPanel.hidden = section !== "Cash" && section !== "Crypto";
   $("#house-art").hidden = section !== "House";
   $("#total-label").textContent = section === "Cash" ? "Total cash balance" : "Total portfolio value";
-  showRefreshStatus();
   const people = new Map(allRows.map((row) => [row.owner, row]));
   const owners = [...people.keys()].sort(
     (a, b) => people.get(a).order - people.get(b).order || a.localeCompare(b),
@@ -463,6 +464,7 @@ function render() {
     };
     nav.append(button);
   }
+  showQuality();
   addTab("Family", "");
   for (const person of owners) addTab(person, person);
   if (section === "House") return renderHouse();
@@ -471,6 +473,11 @@ function render() {
   $("#overview").hidden = false;
   const view = portfolio(allRows, owner);
   rows = view.rows;
+  if (view.total === null) {
+    $("#overview").hidden = true;
+    $("h1").textContent = "Investment valuation unavailable";
+    return;
+  }
   const { accounts, providers, funds, investments, count, balances } = view;
   $("#balances").hidden = !balances.length;
   $("#balances").textContent = balances.length
@@ -537,17 +544,53 @@ if (cloudflare) {
   $("#updated").textContent = "Loading…";
 }
 
+let currentSnapshot;
 let lastRefresh;
-function showRefreshStatus() {
+function showRefreshStatus(attempt) {
   const label = $("#price-refresh");
   if (section !== "Investments" || !label || !lastRefresh) return;
-  const { last, overdue } = refreshStatus(lastRefresh);
+  const { last, overdue } = refreshStatus(attempt ? {full:attempt} : lastRefresh);
   const warning = overdue.length ? " · " + overdue.join(" and ") + " refresh overdue" : "";
   label.hidden = !last && !overdue.length && !cloudflare;
   label.textContent = (last ? "Prices last checked " + last : "Price check time unavailable") + warning;
   label.classList.toggle("overdue", !!overdue.length);
 }
-setInterval(() => section === "Crypto" ? renderCrypto() : showRefreshStatus(), 60000);
+const qualityButton = $("#quality-toggle");
+function expandQuality(open) {
+  qualityButton.setAttribute("aria-expanded", String(open));
+  $("#quality").hidden = !open;
+}
+qualityButton.onclick = () => expandQuality($("#quality").hidden);
+
+function showQuality() {
+  if (!currentSnapshot) return;
+  // The fictional export demonstrates the checks as of its own snapshot time.
+  const asOf = !source && !cloudflare && lastRefresh.full ? new Date(lastRefresh.full) : new Date();
+  const {items,pending,last} = qualityReport(currentSnapshot,section,owner,asOf);
+  showRefreshStatus(last);
+  const missing = items.filter(item => item.missing).length;
+  const warnings = items.filter(item => item.warning).length;
+  qualityButton.hidden = !items.length;
+  const note = $("#pending-note");
+  note.hidden = items.length > 0 || !pending.length;
+  note.textContent = note.hidden ? "" : pending.map(p => p.name + " changes pending · " + p.message).join(" · ");
+  qualityButton.dataset.level = missing ? "error" : warnings || pending.length ? "warning" : "ok";
+  qualityButton.textContent = missing ? missing + " unavailable" : pending.length ? "Changes pending" :
+    warnings ? warnings + " to check" : "Prices current";
+  $("#quality").innerHTML = pending.map(p =>
+    `<p><strong>${escape(p.name)} changes pending</strong> · ${escape(p.message)}</p>`).join("") +
+    items.map(item => `<div class="check-item">
+      <strong>${escape(item.name)}</strong><span>${escape(item.date || "—")}</span>
+      <b class="${item.warning ? "flag" : ""}">${escape(item.message)}</b>
+      <small>Checked ${item.attempt} · Last success ${item.success} · Last change ${item.changed}</small>
+    </div>`).join("");
+  if (qualityButton.hidden || missing) expandQuality(!!missing);
+}
+
+setInterval(() => {
+  if (section === "Crypto") renderCrypto();
+  showQuality();
+}, 60000);
 
 async function load(next) {
   $("#refresh").disabled = true;
@@ -573,6 +616,7 @@ async function load(next) {
       text = await (await fetch("/sample.csv", { cache: "no-store" })).text();
     }
     const snapshot = parseSnapshot(text, {raw: cloudflare && !file});
+    currentSnapshot = snapshot;
     allRows = snapshot.rows;
     cash = snapshot.cash;
     monthlyExpenses = snapshot.monthlyExpenses;

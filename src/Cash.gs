@@ -41,13 +41,13 @@ function updateCash_(editing) {
     const [titles, ...data] = sheet.getDataRange().getValues();
     if (headers.some((name, i) => titles[i] !== name)) throw Error('Check the Cash headers.');
     // A date and its balance often arrive as separate edits. Keep the last good snapshot.
-    if (editing) {
-      const pending = data.findIndex(([id, name, , date, value]) =>
-        (date !== '' || value !== '') && (!id || !name || date === '' || value === ''));
-      if (pending >= 0) {
-        book.toast('Complete Cash row ' + (pending + 2) + ' to update Current.');
-        return;
-      }
+    const pending = data.findIndex(([id, name, , date, value]) =>
+      (date !== '' || value !== '' || Boolean(id) !== Boolean(name)) &&
+      (!id || !name || date === '' || value === ''));
+    if (pending >= 0) {
+      pendingEdit_(book,'Cash','Complete row ' + (pending + 2));
+      if (editing) book.toast('Complete Cash row ' + (pending + 2) + ' to update Current.');
+      return false;
     }
     const rows = latestCash_(data, trackerDate_(new Date()));
     if (output.getMaxColumns() < 28)

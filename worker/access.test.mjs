@@ -101,6 +101,6 @@ test("Access protects every route and only the Current range is read", async (t)
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.deepEqual(calls, [
     "https://oauth2.googleapis.com/token",
-    "https://sheets.googleapis.com/v4/spreadsheets/fixture/values/Current!A:AM",
+    "https://sheets.googleapis.com/v4/spreadsheets/fixture/values/Current!A:AW",
   ]);
 });

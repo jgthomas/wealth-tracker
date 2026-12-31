@@ -70,12 +70,13 @@ function updateCrypto_(mode) {
     if (!legacy && sheet.getLastRow() && headers.some((h,i) => titles[i] !== h))
       throw Error('Check Crypto headers.');
     const inputs = legacy ? migrateCrypto_(data[0], pair) : data;
-    if (mode === 'edit' && inputs.some(row => {
+    if (inputs.some(row => {
       const cells = row.slice(0,4);
       return cells.some(x => x !== '') && cells.includes('');
     })) {
-      book.toast('Complete Crypto columns A to D to update Current.');
-      return;
+      pendingEdit_(book,'Crypto','Complete columns A to D');
+      if (mode === 'edit') book.toast('Complete Crypto columns A to D to update Current.');
+      return false;
     }
     const rows = cryptoInputs_(inputs, owners, pair);
     if (output.getMaxColumns() < 38)
@@ -88,19 +89,21 @@ function updateCrypto_(mode) {
     const ids = [...new Set(rows.filter(Boolean).map(row => row[3]))];
     const cache = new Map(oldBlock ? [] : previous.slice(1).map(row => [row[3], row]));
     const reuse = mode === 'edit' && ids.every(id => cache.get(id)?.[4] > 0);
-    const quotes = reuse || !ids.length ? null : fetchCrypto_(ids, pair);
-    if (legacy && ids.some(id => !quotes.get(id)))
+    const checks = qualityState_(output,41);
+    const events = [];
+    const started = Date.now();
+    const quotes = reuse || !ids.length ? new Map() : fetchCrypto_(ids, pair);
+    if (legacy && ids.some(id => !quotes.get(id)?.price))
       throw Error('Market prices unavailable. Original Crypto sheet unchanged. Retry setupCrypto.');
+    const results = reuse ? null : checkCrypto_(ids,pair,quotes,cache,checks,events,started);
     const records = rows.map(row => {
       if (!row) return Array(10).fill('');
       const id = row[3];
       const old = cache.get(id);
-      const quote = quotes?.get(id);
-      const price = quote?.price ?? old?.[4] ?? '';
-      const stamp = quote?.stamp ?? old?.[6] ?? '';
-      const status = reuse ? old[7] : quote?.status || 'Refresh failed';
+      const {price,stamp,status,rate} = reuse
+        ? {price:old[4],stamp:old[6],status:old[7],rate:old[9]}
+        : results.get(id);
       const target = pair && id === pair.ids[1] ? pair.base : '';
-      const rate = target ? (reuse ? old[9] : quote?.rate || '') : '';
       return [...row, price, price ? price * row[2] : '', stamp, status, target, rate];
     });
     if (mode === 'setup') {
@@ -136,8 +139,12 @@ function updateCrypto_(mode) {
     if (block.length > output.getMaxRows())
       output.insertRowsAfter(output.getMaxRows(),block.length-output.getMaxRows());
     output.getRange(1,29,block.length,10).setValues(block);
-    if (!reuse && records.some(row => row[7] && row[7] !== 'OK'))
-      throw Error('Crypto refresh incomplete. Check column H for affected assets.');
+    if (events.length) {
+      saveQuality_(output,41,checks);
+      appendAudit_(book,events);
+    }
+    if (records.some(row => row[7] && row[7] !== 'OK'))
+      console.warn('Crypto refresh incomplete. Check column H for affected assets.');
   } finally {
     try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
   }
@@ -162,15 +169,22 @@ function fetchCrypto_(ids, pair) {
     } catch (_) { console.warn('Invalid crypto response'); }
     return null;
   }
-  let responses;
-  try {
-    responses = UrlFetchApp.fetchAll(requests);
-  } catch (_) {
-    // A transport failure must not leave the previous snapshot marked healthy.
-    return new Map();
-  }
-  const [market,rpc] = responses.map(read);
-  return cryptoQuotes_(ids,market,rpc,Date.now(),pair?.ids[1]);
+  // Isolate transport failures too. A failing RPC must not discard a valid market response.
+  const problems = [];
+  const [market,rpc] = requests.map(({url,...options},i) => {
+    try {
+      const response = UrlFetchApp.fetch(url,options);
+      if (response.getResponseCode() !== 200) problems[i] = 'HTTP ' + response.getResponseCode();
+      return read(response);
+    } catch (_) {
+      problems[i] = 'Network failure';
+      return null;
+    }
+  });
+  const quotes = cryptoQuotes_(ids,market,rpc,Date.now(),pair?.ids[1]);
+  quotes.problem = problems[0];
+  quotes.rateProblem = problems[1];
+  return quotes;
 }
 
 function cryptoQuotes_(ids, market, rpc, now, tokenId) {
@@ -182,10 +196,14 @@ function cryptoQuotes_(ids, market, rpc, now, tokenId) {
   const quotes = new Map();
   for (const id of ids) {
     const p = market?.[id];
-    if (!Number.isFinite(p?.gbp) || p.gbp <= 0 || !fresh(p.last_updated_at)) continue;
+    if (!Number.isFinite(p?.gbp) || p.gbp <= 0 || !fresh(p.last_updated_at)) {
+      if (id === tokenId && rate) quotes.set(id,{rate,rateStamp:new Date(Number(time)*1000).toISOString()});
+      continue;
+    }
     const redeem = id === tokenId;
-    const stamp = new Date(Math.min(p.last_updated_at, redeem && rate ? Number(time) : Infinity)*1000).toISOString();
+    const stamp = new Date(p.last_updated_at*1000).toISOString();
     quotes.set(id,{price:p.gbp, stamp, rate:redeem ? rate : 0,
+      rateStamp:redeem && rate ? new Date(Number(time)*1000).toISOString() : "",
       status:redeem && !rate ? 'Redemption unavailable' : 'OK'});
   }
   return quotes;

@@ -24,7 +24,7 @@ Use the team hostname without https or a trailing slash, then the AUD tag, then 
 
 ## Connect the private spreadsheet
 
-Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:AM. Keep link sharing restricted.
+Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:AW. Keep link sharing restricted.
 
 Download a service account JSON key outside the repository. This is separate from the Google login OAuth client. Never paste keys into chat or bundle them into frontend code. Use the spreadsheet ID between /d/ and /edit in the sheet URL.
 
@@ -39,7 +39,7 @@ Reload reads the saved sheet. Run price updates through Apps Script. Future fron
 
 ## Sheet updates
 
-Run `installTrackerEditTrigger()` once as the workbook owner. Complete edits in Owners, Holdings, Balances and Fees recalculate Current using stored prices. Cash edits update columns W to AB independently. The scheduled morning job also refreshes cash so future entries become active even if an investment feed fails. Run `refreshCash()` to rebuild that block manually. Reload reads the latest saved snapshot.
+Run `installTrackerEditTrigger()` in `Edits.gs` once as the workbook owner. Complete edits in Accounts, Instruments, Owners, Holdings, Balances and Fees recalculate Current using stored prices. Cash edits update columns W to AB independently. The scheduled morning job also refreshes cash so future entries become active even if an investment feed fails. Run `refreshCash()` in `Cash.gs` to rebuild that block manually. Reload reads the latest saved snapshot.
 
 Use the exact owner display name in Cash column C. Blank or Family entries appear only in the combined view. Display order has no effect on ownership. Enter optional monthly expenses in Cash H2. The same Current CSV works locally, including older exports without cash columns.
 
@@ -54,7 +54,7 @@ In the linked Apps Script editor, select Schedule.gs and run `installPriceSchedu
 | 06:00–07:00 | scheduledFullRefresh | Runs refreshTracker for all configured feeds |
 | 18:00–19:00 | scheduledEtfRefresh | Runs refreshEtfs for eligible exchange closes |
 
-The installer does not fetch prices. Run `refreshTracker` once for an immediate update, or wait for the first timer. Check Apps Script → Executions for errors. The timers follow London time, including daylight saving changes. The schedule includes weekends, when the price date can legitimately remain unchanged.
+The installer does not fetch prices. Run `refreshTracker()` in `Valuation.gs` once for an immediate update, or wait for the first timer. Check Apps Script → Executions for errors. The timers follow London time, including daylight saving changes. The schedule includes weekends, when the price date can legitimately remain unchanged.
 
 Current row 1 stores successful full and ETF check times in F1 and H1, and schedule start in K1. A full check covers ETFs too. Recalculating saved prices preserves the times. Effective quote dates remain separate. The dashboard shows the most recent check on the loaded snapshot. It checks for missed updates at 07:15 and 19:15 UK time, independently, with a one-minute display interval. Reload the page to read a new snapshot. For local CSVs, export and import a fresh copy.
 
@@ -67,9 +67,23 @@ Current row 1 stores successful full and ETF check times in F1 and H1, and sched
 
 The release checks the signed-out redirects for the homepage and portfolio API without following them. A failed post-deployment check fails the job after publication and does not roll back the Worker. Check the production route and Cloudflare Access policy immediately. If necessary, restore the prior version under Workers & Pages → wealth-tracker → Deployments.
 
-### Optional Crypto tab
+## Price checks and audit history
 
-Run `setupCrypto()` once after syncing Apps Script. It creates a hidden backup before converting the original two-asset sheet. It also installs an hourly refresh if missing. The existing tracker edit trigger handles Crypto edits. For a new workbook install it with `installTrackerEditTrigger()`.
+1. Sync Apps Script before deploying the expanded Worker. Run `setupReliability()` in `Quality.gs` once. It checks and prepares Current AN:AW and RefreshLog without rewriting Prices or any holdings. The normal refreshes also initialise these areas when needed.
+2. Run `refreshTracker()` in `Valuation.gs` and `refreshCrypto()` in `Crypto.gs` if configured. Inspect RefreshLog and test a Current CSV locally. The existing edit trigger and scheduled jobs are reused.
+3. Deploy the Worker after the new columns exist. Reload still reads Current only. Older exports remain readable without detailed check metadata.
+
+**RefreshLog** records one result per instrument per check, including unchanged quotes and failures. Market amounts are GBP. Redemption rows use base units per token. The log is appended in time order and automatically trims entries older than twelve months. Keep it in chronological order and use filter views for investigation. The Worker never requests this tab. A logging failure is recorded in the Apps Script execution log and does not discard good prices.
+
+**Investment price movements** are compared with the last verified price for that instrument in either direction. A first valid price establishes the baseline. From 10% to below 25% the new value is used and flagged. At 25% or above it is quarantined. A later normal quote clears the quarantine. Cash, house, crypto market prices and redemption rates are exempt from movement warnings and quarantine. Crypto still checks for invalid, missing or stale quotes.
+
+**Reviewing a genuine move** requires independent verification. In RefreshLog enter `APPROVE` in column L of the relevant quarantined row from the last 24 hours. The installed edit trigger in `Edits.gs` changes it to `Review queued`. The next qualifying large quote must come from the same source for the same instrument and baseline, within 1% of the reviewed candidate. Approval is single use and expires after 24 hours. Refresh normally or wait for the next scheduled run. Check the new log entry for `Approved`. Editing the log never directly writes a price.
+
+**Current** carries the latest checks in AN:AO and pending edit messages in AP:AW. The dashboard flags prices older than two London weekdays (excluding weekends only), unchanged prices after seven weekdays and crypto older than 90 minutes. It distinguishes effective dates from last attempts, successes and changes. Manual cash and house valuations have no stale threshold. Feed warnings follow the selected owner. Pending edits apply to the affected section because incomplete rows can lack an owner. Correct the source row to clear its warning.
+
+## Optional Crypto tab
+
+Run `setupCrypto()` in `Crypto.gs` once after syncing Apps Script. It creates a hidden backup before converting the original two-asset sheet. It also installs an hourly refresh if missing. The existing tracker edit trigger handles Crypto edits. For a new workbook install it with `installTrackerEditTrigger()`.
 
 Enter one row per owner and asset in Crypto. Fill A to D with the Owners display name, symbol, units and CoinGecko ID (the slug after `/coins/` in the coin URL). Use the same symbol and ID for an asset across owners. Leave E to J to the script. Clear A to D together to remove a holding. Complete edits reuse stored prices or fetch prices for new assets. Run `refreshCrypto()` to force an update. Current AC:AL supplies the single dashboard export. Check column H for missing quotes or stale data.
 

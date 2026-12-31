@@ -12,7 +12,8 @@ Fidelity calendar validation rejects impossible dates before they can roll into 
 - `tests/portfolio.test.mjs` follows values from dated holdings, prices and balances through Current and CSV to the dashboard totals.
 - `tests/schedule.test.mjs` checks trigger installation, stored timestamps, UK clock changes and overdue warnings.
 - `tests/prices.test.mjs` checks exchange, Fidelity and pension quotes, units and date selection.
-- `tests/refresh.test.mjs` simulates provider HTTP responses and spreadsheet writes, then checks the £5,939 fictional portfolio through raw and formatted Current inputs. A second scenario advances the date across pension publication, withdrawal, confirmation, outage and recovery. A full outage currently aborts the refresh. The stale label appears after a stored-price recalculation.
+- `tests/refresh.test.mjs` simulates provider HTTP responses and spreadsheet writes, then checks the £5,939 fictional portfolio through raw and formatted Current inputs. A second scenario advances the date across pension publication, withdrawal, confirmation, outage and recovery. Individual failures retain verified prices and leave unrelated quotes available. Missing first prices suppress affected totals. The tests also cover audit failures and expiry.
+- `tests/quality.test.mjs` checks quarantine, approvals, freshness, owner filtering, crypto transport failures and safe setup.
 - `tests/crypto.test.mjs` covers migration, quote freshness, redemption and multi-owner aggregation.
 - `fees.test.mjs` checks annual charges, minimums, caps, offsets and weighting.
 - `worker/access.test.mjs` uses temporary keys and simulated network responses to check access and the Sheets range.

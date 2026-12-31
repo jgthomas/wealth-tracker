@@ -33,48 +33,81 @@ function updateTracker_(mode) {
       if (index.has(key)) throw Error('Duplicate price ' + key);
       index.set(key, i);
     });
-    const changes = [];
-    let hasPrices = false;
+    const output = book.getSheetByName('Current') || book.insertSheet('Current');
+    const checks = qualityState_(output,40);
+    const events = [];
+    const changes = new Set();
+    const latest = latestPrices_(prices,today,funds);
     if (mode !== 'stored') {
-      const quotes = marketPrices_(funds, mode);
-      if (mode === 'all') {
-        for (const fund of funds.values()) {
-          if (fund.source !== 'Royal London' || fund.refresh === 'Stored') continue;
-          const pension = pensionPrice_(fund);
-          const forwardIndex = index.get(fund.id + '/' + nextCalendarDay_(today));
-          if (forwardIndex !== undefined && pension.status !== 'FORWARD_DATED') {
-            prices[forwardIndex][8] = 'UNCONFIRMED_FORWARD';
-            changes.push(forwardIndex);
+      for (const fund of funds.values()) {
+        if (fund.refresh === 'Stored' || (mode === 'etfs' &&
+            (fund.source !== 'London Stock Exchange' || fund.refresh === 'Daily'))) continue;
+        const started = Date.now();
+        const prior = latest.get(fund.id);
+        const event = {group:'Investments',id:fund.id,source:fund.source,previous:prior?.price,
+          etf:fund.source === 'London Stock Exchange' && fund.refresh !== 'Daily',
+          full:mode === 'all', previousDate:prior?.day,
+          lastSuccess:prior?.row[7] instanceof Date ? prior.row[7].toISOString() : ''};
+        let accepted = false;
+        try {
+          const q = investmentQuote_(fund,mode);
+          if (q.symbol !== fund.id || !validDate_(q.priceDate) ||
+              (q.priceDate > today && !(fund.forward && q.status === 'FORWARD_DATED' &&
+                q.priceDate === nextCalendarDay_(today)))) throw Error('Invalid quote date or identity');
+          const row = [fund.id,q.priceDate,q.price,'GBP',q.denomination,q.priceGBP,q.source,new Date(),q.status];
+          validatePrice_(row,fund);
+          event.date = q.priceDate;
+          event.candidate = q.priceGBP;
+          let baseline = prior;
+          if (fund.source === 'Royal London' && prior?.day > today && q.status !== 'FORWARD_DATED') {
+            // A valid current response can withdraw a provisional bid. A total outage cannot.
+            prior.row[8] = 'UNCONFIRMED_FORWARD';
+            changes.add(index.get(fund.id + '/' + prior.day));
+            baseline = latestPrices_(prices,today,funds).get(fund.id);
+            event.previous = baseline?.price ?? prior.price;
           }
-          quotes.push({...pension, symbol: fund.id, price: pension.bidGBX,
-            denomination: 'GBX', priceGBP: pension.bidGBP});
+          accepted = assessQuote_(event,baseline?.day);
+          if (accepted) {
+            const i = index.get(fund.id + '/' + q.priceDate) ?? prices.length;
+            prices[i] = row;
+            changes.add(i);
+          }
+        } catch (error) {
+          event.result = 'Failed';
+          event.reason = failureReason_(error);
         }
-      }
-      hasPrices = quotes.length > 0;
-      for (const q of quotes) {
-        const key = q.symbol + '/' + q.priceDate;
-        const i = index.has(key) ? index.get(key) : prices.length;
-        prices[i] = [q.symbol, q.priceDate, q.price, 'GBP', q.denomination,
-          q.priceGBP, q.source, new Date(), q.status];
-        validatePrice_(prices[i], funds.get(q.symbol));
-        changes.push(i);
+        recordCheck_(checks,events,event,accepted,started);
       }
     }
-
-    ensureBalances_(book, accounts);
-    const view = valuationRows_(accounts, tableRows_(book, 'Holdings'), prices, today,
-      tableRows_(book, 'Balances'), funds, owners);
-    appendFees_(view, book.getSheetByName('Fees') ? tableRows_(book, 'Fees') : []);
-    const width = view[0].length;
+    const accepted = event => ['Updated','Unchanged','Large move','Approved'].includes(event.result);
+    const complete = events.length > 0 && events.every(accepted);
     const sheet = book.getSheetByName('Prices');
     for (const i of changes) {
       const row = i + 2;
       if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 500);
       sheet.getRange(row, 1, 1, 9).setValues([prices[i]]);
     }
-    const output = book.getSheetByName('Current') || book.insertSheet('Current');
+    if (events.length) {
+      saveQuality_(output,40,checks);
+      appendAudit_(book,events);
+    }
+
+    // Keep the last complete investment snapshot during multi-cell edits.
+    // Quotes are still recorded, and the final edit rebuilds Current from Prices.
+    if (output.getRange(2,42,1,6).getValues()[0].some(Boolean)) {
+      console.warn('Current retained while investment edits are pending.');
+      return;
+    }
+    ensureBalances_(book, accounts);
+    const view = valuationRows_(accounts, tableRows_(book, 'Holdings'), prices, today,
+      tableRows_(book, 'Balances'), funds, owners);
+    appendFees_(view, book.getSheetByName('Fees') ? tableRows_(book, 'Fees') : []);
+    const width = view[0].length;
     const oldLength = output.getLastRow();
-    refreshSummary_(view[0], output.getRange(1, 1, 1, width).getValues()[0], mode, hasPrices, new Date());
+    refreshSummary_(view[0], output.getRange(1, 1, 1, width).getValues()[0], mode, complete, new Date());
+    // A failed daily fund does not invalidate a successful ETF run.
+    const etfs = events.filter(e => e.etf);
+    if (!complete && etfs.length && etfs.every(accepted)) view[0][7] = new Date().toISOString();
     output.getRange(1, 1, view.length, width).setValues(view);
     if (oldLength > view.length) output.getRange(view.length + 1, 1, oldLength - view.length, width).clearContent();
     output.setFrozenRows(2);
@@ -97,22 +130,7 @@ function updateTracker_(mode) {
 
 function valuationRows_(accounts, holdings, prices, today, balances, funds, owners) {
   const portfolios = new Map(accounts.map(row => [row[0], row]));
-  const latest = new Map();
-  const tomorrow = nextCalendarDay_(today);
-  for (const row of prices) {
-    const [symbol, date, , , , price, , , status] = row;
-    if (row.every(cell => cell === '')) continue;
-    const day = trackerDate_(date);
-    const fund = funds.get(symbol);
-    if (!fund) throw Error('Invalid price instrument ' + symbol);
-    if (status === 'UNCONFIRMED_FORWARD') continue;
-    const forward = fund.forward && day === tomorrow && status === 'FORWARD_DATED';
-    if (day > today && !forward) throw Error('Invalid price date for ' + symbol);
-    if (!latest.has(symbol) || day > latest.get(symbol).day) latest.set(symbol, {day, price, row});
-  }
-  // Older history may have used another provider. Validate the actual selected quote.
-  for (const [symbol, quote] of latest) validatePrice_(quote.row, funds.get(symbol));
-
+  const latest = latestPrices_(prices,today,funds);
   const positions = new Map();
   const seen = new Set();
   holdings.forEach(([id, symbol, date, units], i) => {
@@ -190,4 +208,30 @@ function validatePrice_(row, fund) {
   const expected = denomination === 'GBX' ? original / 100 : original;
   const tolerance = denomination === 'GBX' ? Math.min(5e-9, expected * 0.001) : 0;
   if (Math.abs(gbp - expected) > tolerance + expected * 1e-14) fail('GBP conversion mismatch');
+}
+
+function latestPrices_(prices,today,funds) {
+  const latest = new Map();
+  const tomorrow = nextCalendarDay_(today);
+  for (const row of prices) {
+    const [symbol, date, , , , price, , , status] = row;
+    if (row.every(cell => cell === '')) continue;
+    const day = trackerDate_(date);
+    const fund = funds.get(symbol);
+    if (!fund) throw Error('Invalid price instrument ' + symbol);
+    if (status === 'UNCONFIRMED_FORWARD') continue;
+    const forward = fund.forward && day === tomorrow && status === 'FORWARD_DATED';
+    if (day > today && !forward) throw Error('Invalid price date for ' + symbol);
+    if (!latest.has(symbol) || day > latest.get(symbol).day) latest.set(symbol, {day, price, row});
+  }
+  // Older history may have used another provider. Validate the actual selected quote.
+  for (const [symbol, quote] of latest) validatePrice_(quote.row, funds.get(symbol));
+
+  return latest;
+}
+
+function investmentQuote_(fund,mode) {
+  if (fund.source !== 'Royal London') return marketPrices_([fund],mode)[0];
+  const bid = pensionPrice_(fund);
+  return {...bid,symbol:fund.id,price:bid.bidGBX,denomination:'GBX',priceGBP:bid.bidGBP};
 }

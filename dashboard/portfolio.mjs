@@ -1,3 +1,4 @@
+import { readQuality } from "./quality.mjs";
 import Papa from "papaparse";
 import { feeRates } from "./fees.mjs";
 
@@ -63,7 +64,9 @@ export function parseSnapshot(text, {raw = false} = {}) {
     throw Error("Select a CSV exported from the Current sheet.");
   const columns = csv.data[header];
   const summary = csv.data[header - 1] || [];
-  if (summary[0] === "Partial value") throw Error("Incomplete holding in Current. Check missing prices or units.");
+  const quality = readQuality(summary, columns);
+  const partial = summary[0] === "Partial value";
+  if (partial && !quality) throw Error("Incomplete holding in Current. Check missing prices or units.");
   let roundedRows = 0;
   const cash = [];
   const ids = new Set();
@@ -98,7 +101,8 @@ export function parseSnapshot(text, {raw = false} = {}) {
       value,
       status,
     ] = line;
-    if (!type || (!date && status !== "Closed") || line.length < 9)
+    const missing = partial && status === "Missing price" && !value && !price && !date;
+    if (!type || (!date && !missing && status !== "Closed") || line.length < 9)
       throw Error("Incomplete holding in CSV.");
     const iso = date ? parseDate(date) : "";
     const field = (name) => line[columns.indexOf(name)]?.trim() || "";
@@ -114,10 +118,10 @@ export function parseSnapshot(text, {raw = false} = {}) {
     if (manual && (units || price || !["Cash", "Pending tax relief"].includes(symbol)))
       throw Error("Unknown balance type in Current.");
     const quantity = manual ? null : number(units);
-    const amount = manual ? cashAmount(value) : number(value);
+    const amount = missing ? null : manual ? cashAmount(value) : number(value);
     const closed = !manual && quantity === 0;
-    const unitPrice = manual || (closed && !price) ? null : number(price);
-    if (!manual) {
+    const unitPrice = manual || missing || (closed && !price) ? null : number(price);
+    if (!manual && !missing) {
       if ((!closed && (!unitPrice || !iso)) || (status === "Closed" && !closed))
         throw Error("Invalid price or closed position for " + symbol);
       const roundedPrice = !raw && price.trim().startsWith("£");
@@ -127,6 +131,7 @@ export function parseSnapshot(text, {raw = false} = {}) {
       if (formatted && !closed) roundedRows++;
     }
     rows.push({
+      ...(missing ? {missing:true} : {}),
       fees: feeRates(field),
       owner: field("Owner") || "Unassigned",
       theme: field("Theme"),
@@ -150,9 +155,10 @@ export function parseSnapshot(text, {raw = false} = {}) {
     });
   }
   cash.sort((a, b) => b.value - a.value);
-  if (summary[0] === "Total value") {
+  if (partial && !rows.some(r => r.missing)) throw Error("Incomplete holding in Current.");
+  if (summary[0] === "Total value" || partial) {
     const roundedSummary = !raw && summary[1]?.trim().startsWith("£");
-    reconcile(portfolio(rows).total, number(summary[1]),
+    reconcile(portfolio(rows.filter(r => !r.missing)).total, number(summary[1]),
       0.005 * (roundedRows + Number(roundedSummary)), "Investment total including cash and relief");
   } else if (raw || summary[0] || summary[1] || summary[2] === "As of") {
     throw Error("Unrecognised Current summary. Check the portfolio total.");
@@ -160,7 +166,7 @@ export function parseSnapshot(text, {raw = false} = {}) {
   const expenses = summary[22] === "Base expenses GBP/month" ? summary[23] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
   const house = parseHouse(summary, columns);
-  return { rows, cash, house, crypto: parseCrypto(summary, csv.data.slice(header)), monthlyExpenses, refresh: {
+  return { rows, cash, house, quality, crypto: parseCrypto(summary, csv.data.slice(header)), monthlyExpenses, refresh: {
     full: summary[4] === "Full refresh" ? summary[5] : "",
     etfs: summary[6] === "ETF refresh" ? summary[7] : "",
     since: summary[9] === "Schedule since" ? summary[10] : "",
@@ -218,7 +224,7 @@ export function portfolio(allRows, owner = "") {
     funds: groups("symbol", rows),
     balances: groups("symbol", rows.filter((r) => r.manual)),
     count: new Set(investments.map((r) => r.symbol)).size,
-    total: invested + cashTotal(rows.filter(r => r.manual)),
+    total: rows.some(r => r.missing) ? null : invested + cashTotal(rows.filter(r => r.manual)),
     invested,
   };
 }
@@ -271,11 +277,11 @@ function parseCrypto(summary, lines) {
     const [owner, symbol, units, id, price, , stamp, status, target, rate] = row.map(s => s.trim());
     try {
       if (!owner || !symbol || !id || !Number.isFinite(Date.parse(stamp)) || !(number(price) > 0))
-        return {owner, error:true};
+        return {owner, id, symbol, error:true};
       return {owner, symbol, id, units:number(units), price:number(price), stamp, status,
         target, rate:rate ? number(rate) : null};
     } catch {
-      return {owner, error:true};
+      return {owner, id, symbol, error:true};
     }
   });
 }

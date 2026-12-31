@@ -18,13 +18,17 @@ function sheet(rows) {
   return {
     getLastRow: () => rows.length,
     getMaxRows: () => 100,
+    getMaxColumns: () => 49,
+    setColumnWidth() {},
+    deleteRows(r,n) { rows.splice(r-1,n); },
     getSheetId: () => 1,
     setFrozenRows() {},
     autoResizeColumns() {},
     getDataRange: () => ({ getValues: () => structuredClone(rows) }),
     getRange(r, c, height, width) {
-      if (typeof r === "string") return { setNumberFormat() {} };
+      if (typeof r === "string") return { setNumberFormat() {}, setNote() {} };
       return {
+        getValue: () => rows[r-1]?.[c-1],
         getValues: () => Array.from({length:height}, (_, i) =>
           Array.from({length:width}, (_, j) => rows[r-1+i]?.[c-1+j] ?? "")),
         setValues(values) {
@@ -34,6 +38,7 @@ function sheet(rows) {
             const target = rows[r-1+i] ??= [];
             row.forEach((value, j) => { target[c-1+j] = structuredClone(value); });
           });
+          return this;
         },
         setBackground() { return this; },
         setFontColor() { return this; },
@@ -73,7 +78,7 @@ function tracker() {
       ["Platform","South",0.004,"","",0.001,"All-in"],
       ...["A","B","F"].map(id => ["Fund",id,0.001])],
     Prices: [headers.Prices],
-    Current: [],
+    Current: [], RefreshLog: [],
   };
   const book = {getUrl: () => "fixture", getSheetByName: name => sheet(data[name])};
   app.trackerBook_ = () => book;
@@ -180,9 +185,11 @@ test("forward pension bid is withdrawn, excluded on recalculation, confirmed, th
 
   state.day = wednesday;
   state.bids.clear();
-  const before = structuredClone(data.Current);
-  assert.throws(()=>app.refreshTracker(),/No usable Royal London/);
-  assert.deepEqual(data.Current,before);
+  const before = data.Current[0][5];
+  app.refreshTracker();
+  assert.equal(data.Current[0][5],before);
+  assert.equal(data.RefreshLog.at(-1)[8],"Failed");
+  assert.deepEqual(pension(),[tuesday,3.31,3310,"Earlier price — review"]);
   app.recalculateTracker();
   assert.deepEqual(pension(),[tuesday,3.31,3310,"Earlier price — review"]);
 
@@ -192,7 +199,7 @@ test("forward pension bid is withdrawn, excluded on recalculation, confirmed, th
   assert.deepEqual(pension(),[thursday,3.32,3320,"Current"]);
 });
 
-test("a corrupted provider conversion is rejected before either sheet is overwritten", () => {
+test("a corrupted provider conversion is isolated and cannot replace a verified quote", () => {
   const {app,data} = tracker();
   app.refreshTracker();
   const previous = structuredClone({Prices:data.Prices, Current:data.Current});
@@ -202,10 +209,108 @@ test("a corrupted provider conversion is rejected before either sheet is overwri
     quotes[0].priceGBP = quotes[0].price;
     return quotes;
   };
-  assert.throws(()=>app.refreshTracker(),/GBP conversion mismatch/);
-  assert.deepEqual(data.Prices,previous.Prices);
-  assert.deepEqual(data.Current,previous.Current);
+  app.refreshTracker();
+  assert.deepEqual(data.Prices[1],previous.Prices[1]);
+  assert.deepEqual(data.Current[2],previous.Current[2]);
+  assert.equal(data.RefreshLog.at(-4)[9],"GBP conversion mismatch");
+  const checked = structuredClone(data.Current);
   data.Prices[1][5] = 1234;
   assert.throws(()=>app.recalculateTracker(),/GBP conversion mismatch/);
-  assert.deepEqual(data.Current,previous.Current);
+  assert.deepEqual(data.Current,checked);
+});
+
+test("one failed market request preserves its old quote without blocking the other ETF or pension", () => {
+  const {app,data,state} = tracker();
+  app.refreshTracker();
+  const old = structuredClone(data.Prices[1]);
+  const firstCheck = JSON.parse(data.Current[1][39]).find(item=>item.id==="A");
+  const original = app.UrlFetchApp.fetch;
+  app.UrlFetchApp.fetch = (url,opts) => {
+    if (url.includes("ric=A.L")) return response({},503);
+    if (url.includes("ric=B.L")) return response({data:{RIC:"/B.L",CURRENCY:"GBP",
+      OFF_CLS_DT:"27 February 2024",OFF_CLOSE:"55"}});
+    return original(url,opts);
+  };
+  state.day=tuesday;
+  state.bids.set(tuesday,"329.00p");
+  app.refreshTracker();
+  assert.deepEqual(data.Prices[1],old);
+  assert.equal(data.Current[3][7],1100);
+  assert.equal(data.Current[5][7],3290);
+  assert.equal(data.RefreshLog.length,9);
+  const {quality} = parseSnapshot(Papa.unparse(data.Current));
+  assert.equal(quality.investments.get("A").success,firstCheck.success);
+  assert.equal(quality.investments.get("A").reason,"HTTP 503");
+  assert.equal(quality.investments.get("B").result,"Large move");
+  assert.equal(quality.investments.get("P").result,"Updated");
+  app.refreshEtfs();
+  assert.equal(JSON.parse(data.Current[1][39]).find(e=>e.id==="B").result,"Large move");
+  assert.equal(data.RefreshLog.length,11);
+  assert.equal(state.requests.length,4);
+});
+
+test("a first failed quote withholds the affected total while other owners remain available", () => {
+  const {app,data} = tracker();
+  const fetch = app.UrlFetchApp.fetch;
+  app.UrlFetchApp.fetch = (url,options)=>url.includes("fidelity") ? response({},429) : fetch(url,options);
+  app.refreshTracker();
+  const snapshot = parseSnapshot(Papa.unparse(data.Current),{raw:true});
+  assert.equal(portfolio(snapshot.rows).total,null);
+  assert.equal(portfolio(snapshot.rows,"Alex").total,4614);
+  assert.equal(portfolio(snapshot.rows,"Robin").total,null);
+  assert.equal(data.Prices.length,4);
+  app.UrlFetchApp.fetch = fetch;
+  app.refreshTracker();
+  assert.equal(portfolio(dashboard(data.Current,false)).total,5939);
+});
+
+test("quarantine never enters Prices, an ordinary recovery clears it and an older quote cannot roll back", () => {
+  const {app,data,state} = tracker();
+  app.refreshTracker();
+  state.day=tuesday;
+  state.bids.set(tuesday,"200.00p");
+  app.refreshTracker();
+  assert.equal(data.RefreshLog.at(-1)[8],"Quarantined");
+  assert.equal(data.Current[5][7],3255);
+  assert.equal(data.Prices.filter(row=>row[0]==="P").length,1);
+  state.bids.set(tuesday,"330.00p");
+  app.refreshTracker();
+  assert.equal(data.Current[5][7],3300);
+  const get = app.investmentQuote_;
+  app.investmentQuote_=(fund,mode)=>fund.id==="P" ?
+    {...get(fund,mode),priceDate:monday,price:320,priceGBP:3.2} : get(fund,mode);
+  app.refreshTracker();
+  assert.equal(data.RefreshLog.at(-1)[8],"Older quote");
+  assert.equal(data.Current[5][7],3300);
+});
+
+test("audit expiry leaves Prices untouched and log failures cannot block refresh", () => {
+  const {app,data,state} = tracker();
+  app.refreshTracker();
+  const prices = structuredClone(data.Prices);
+  data.RefreshLog[1][0]="2023-01-01T00:00:00.000Z";
+  app.appendAudit_(app.trackerBook_(),[{id:"X",attempt:new Date().toISOString()}]);
+  assert.equal(data.RefreshLog.length,5);
+  assert.deepEqual(data.Prices,prices);
+  data.RefreshLog[0][0]="other data";
+  state.bids.set(monday,"330.00p");
+  app.refreshTracker();
+  assert.equal(data.Current[5][7],3300);
+  assert.equal(data.RefreshLog.length,5);
+});
+
+test("pending edits retain the snapshot while good prices are saved and applied after completion", () => {
+  const {app,data,state} = tracker();
+  app.refreshTracker();
+  const book = app.trackerBook_();
+  app.pendingEdit_(book,"Holdings","Complete row 3");
+  state.bids.set(monday,"330.00p");
+  app.refreshTracker();
+  assert.equal(data.Current[5][7],3255);
+  assert.equal(data.Prices.find(row=>row[0]==="P")[5],3.3);
+  assert.equal(parseSnapshot(Papa.unparse(data.Current)).quality.pending[0].name,"Holdings");
+  app.pendingEdit_(book,"Holdings","");
+  app.recalculateTracker();
+  assert.equal(data.Current[5][7],3300);
+  assert.equal(parseSnapshot(Papa.unparse(data.Current)).quality.pending.length,0);
 });

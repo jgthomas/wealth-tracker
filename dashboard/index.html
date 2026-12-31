@@ -39,7 +39,12 @@
     </header>
     <main class="wrap">
       <h1 class="heading">Portfolio overview</h1>
-      <p id="price-refresh" role="status" hidden></p>
+      <div id="check-line">
+        <p id="price-refresh" role="status" hidden></p>
+        <button id="quality-toggle" aria-expanded="false" aria-controls="quality" hidden></button>
+        <span id="pending-note" role="status" hidden></span>
+      </div>
+      <section id="quality" aria-label="Data checks" hidden></section>
       <p id="error" role="alert" hidden></p>
       <div id="overview">
         <section class="hero">

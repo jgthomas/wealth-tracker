@@ -119,10 +119,15 @@ test("one edit trigger routes linked workbook changes without fetching prices", 
   triggers[0].getHandlerFunction = () => "cashEdited";
   s.installTrackerEditTrigger();
   assert.equal(triggers.length, 1);
-  const edit = (name, row, col, values = [], source = book) => s.cashEdited({source, range:{
+  const flags = new Map();
+  s.pendingEdit_ = (_,name,reason)=>flags.set(name,reason);
+  const edit = (name, row, col, values = [], source = book) => {
+    s.tableRows_ = () => [...Array(row-2).fill([]), ...values];
+    return s.cashEdited({source, range:{
     getSheet: () => ({getName: () => name, getRange: () => ({getValues: () => values})}),
     getLastColumn: () => col, getRow: () => row, getLastRow: () => row + Math.max(0, values.length - 1), getColumn: () => col,
   }});
+  };
   edit("Cash", 1, 4);
   edit("Cash", 2, 7);
   edit("Cash", 2, 5, [], {getId: () => "other"});
@@ -144,8 +149,14 @@ test("one edit trigger routes linked workbook changes without fetching prices", 
   edit("Fees", 4, 1, [["Platform","P",0,0,"","","Separate"]]);
   assert.equal(notices.length, 3);
   assert.equal(calls.length, 9);
+  assert.equal(flags.get("Holdings"),"Complete row 2");
   edit("Owners", 2, 4, [["A","Alex","blue",1],["B","Robin","racing-green",2],["C","Sam","pink",3]]);
   assert.deepEqual(calls.slice(9), ["stored"]);
+  edit("Holdings",2,4,[["A","EQ","2024-02-29",1]]);
+  assert.equal(flags.get("Holdings"),"");
+  edit("Accounts",2,1,[["P","A","Platform","ISA","","owner"]]);
+  edit("Instruments",2,1,[["X","Example","","","","","GBP","GBP","Fixture","","Close"]]);
+  assert.deepEqual(calls.slice(10),["stored","stored","stored"]);
 });
 
 test("morning cash rollover and investment refresh run independently and propagate failures", () => {
