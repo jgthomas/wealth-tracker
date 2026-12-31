@@ -1,3 +1,4 @@
+import tseslint from "typescript-eslint";
 import js from "@eslint/js";
 import globals from "globals";
 import { readFileSync, readdirSync } from "node:fs";
@@ -24,6 +25,10 @@ export default [
     ],
   },
   js.configs.recommended,
+  ...tseslint.configs.recommended.map((config) => ({
+    ...config,
+    files: ["dashboard/**/*.ts", "worker/**/*.ts", "shared/**/*.ts"],
+  })),
   {
     files: [
       "*.cjs",
