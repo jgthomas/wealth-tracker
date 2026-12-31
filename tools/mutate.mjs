@@ -23,6 +23,7 @@ try {
         !p.startsWith("tests/") ||
         p === "tests/fixtures" ||
         p === "tests/fixtures/factsheet.html" ||
+        p === "tests/fixtures/reference.json" ||
         p.endsWith(".mjs"),
     });
     if (path.endsWith(".gs")) renameSync(dir + "/" + path, dir + "/" + path + ".js");

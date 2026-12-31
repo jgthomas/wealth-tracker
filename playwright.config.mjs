@@ -12,6 +12,7 @@ const local = preview(4281, "dist");
 const worker = preview(4282, "../.cloudflare-dist");
 export default defineConfig({
   testDir: "browser",
+  testIgnore: process.env.CI ? "**/visual.spec.mjs" : undefined,
   webServer: [local, worker],
   workers: 2,
   reporter: "list",

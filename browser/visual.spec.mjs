@@ -1,0 +1,24 @@
+/* global document */
+import { test, expect } from "@playwright/test";
+test.use({ locale: "en-GB", timezoneId: "Europe/London", colorScheme: "light" });
+for (const [width, height] of [
+  [1280, 860],
+  [390, 844],
+]) {
+  test("sample visual baseline " + width, async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-29T12:00:00Z"));
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect(page.locator("#total")).toHaveText("£51,874.50");
+    if (width === 390) await page.locator("#theme").click();
+    for (const section of ["Investments", "Cash", "House", "Crypto"]) {
+      await page.getByRole("button", { name: section, exact: true }).click();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page).toHaveScreenshot(section + "-" + width + ".png", {
+        animations: "disabled",
+        fullPage: true,
+        timeout: 8000,
+      });
+    }
+  });
+}

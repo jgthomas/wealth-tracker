@@ -1,0 +1,336 @@
+[
+  {
+    "owner": "",
+    "total": 51874.5,
+    "accounts": [
+      [
+        "A02",
+        23750
+      ],
+      [
+        "A01",
+        13920
+      ],
+      [
+        "A03",
+        10532.5
+      ],
+      [
+        "A04",
+        3672
+      ]
+    ],
+    "providers": [
+      [
+        "Meridian",
+        23750
+      ],
+      [
+        "Northstar",
+        17592
+      ],
+      [
+        "Horizon",
+        10532.5
+      ]
+    ],
+    "funds": [
+      [
+        "EQ01",
+        35150
+      ],
+      [
+        "EQ03",
+        8580
+      ],
+      [
+        "EQ02",
+        8032.5
+      ],
+      [
+        "Pending tax relief",
+        80
+      ],
+      [
+        "Cash",
+        32
+      ]
+    ],
+    "fees": [
+      162.90124999999995,
+      184.27624999999995,
+      21.375
+    ],
+    "savings": [
+      {
+        "provider": "Horizon",
+        "from": "Global All Cap",
+        "to": "World Index",
+        "saving": 7.41,
+        "currentRate": 0.0031470900748611437,
+        "projectedRate": 0.0030039362472832638
+      },
+      {
+        "provider": "Northstar",
+        "from": "Global All Cap",
+        "to": "Global Equity",
+        "saving": 7.279999999999999,
+        "currentRate": 0.0031470900748611437,
+        "projectedRate": 0.003006447717942525
+      }
+    ],
+    "cash": 45000,
+    "coverage": {
+      "full": 17,
+      "half": 34
+    },
+    "house": 240000,
+    "crypto": [
+      7975,
+      2.9,
+      4.15
+    ],
+    "checks": [
+      [
+        [
+          "Global Equity",
+          "Current"
+        ],
+        [
+          "World Index",
+          "Quarantined (-26.00%) · using previous price"
+        ],
+        [
+          "Global All Cap",
+          "Large move (+11.00%)"
+        ]
+      ],
+      [
+        [
+          "LUM",
+          "Current"
+        ],
+        [
+          "sLUM",
+          "Current"
+        ],
+        [
+          "sLUM redemption",
+          "Current"
+        ],
+        [
+          "ORB",
+          "Current"
+        ]
+      ]
+    ]
+  },
+  {
+    "owner": "Alex",
+    "total": 37670,
+    "accounts": [
+      [
+        "A02",
+        23750
+      ],
+      [
+        "A01",
+        13920
+      ]
+    ],
+    "providers": [
+      [
+        "Meridian",
+        23750
+      ],
+      [
+        "Northstar",
+        13920
+      ]
+    ],
+    "funds": [
+      [
+        "EQ01",
+        35150
+      ],
+      [
+        "EQ02",
+        2520
+      ]
+    ],
+    "fees": [
+      99.53199999999998,
+      120.90699999999998,
+      21.375
+    ],
+    "savings": [],
+    "cash": 45000,
+    "coverage": {
+      "full": 17,
+      "half": 34
+    },
+    "house": 120000,
+    "crypto": [
+      7375,
+      2.9,
+      4.15
+    ],
+    "checks": [
+      [
+        [
+          "Global Equity",
+          "Current"
+        ],
+        [
+          "World Index",
+          "Quarantined (-26.00%) · using previous price"
+        ]
+      ],
+      [
+        [
+          "LUM",
+          "Current"
+        ],
+        [
+          "sLUM",
+          "Current"
+        ],
+        [
+          "sLUM redemption",
+          "Current"
+        ]
+      ]
+    ]
+  },
+  {
+    "owner": "Robin",
+    "total": 10532.5,
+    "accounts": [
+      [
+        "A03",
+        10532.5
+      ]
+    ],
+    "providers": [
+      [
+        "Horizon",
+        10532.5
+      ]
+    ],
+    "funds": [
+      [
+        "EQ02",
+        5512.5
+      ],
+      [
+        "EQ03",
+        4940
+      ],
+      [
+        "Pending tax relief",
+        80
+      ]
+    ],
+    "fees": [
+      50.265249999999995,
+      50.265249999999995,
+      0
+    ],
+    "savings": [
+      {
+        "provider": "Horizon",
+        "from": "Global All Cap",
+        "to": "World Index",
+        "saving": 7.41,
+        "currentRate": 0.004808921310691222,
+        "projectedRate": 0.0040999999999999995
+      }
+    ],
+    "cash": 0,
+    "coverage": {
+      "full": 0,
+      "half": 0
+    },
+    "house": 120000,
+    "crypto": [
+      600,
+      null,
+      null
+    ],
+    "checks": [
+      [
+        [
+          "World Index",
+          "Quarantined (-26.00%) · using previous price"
+        ],
+        [
+          "Global All Cap",
+          "Large move (+11.00%)"
+        ]
+      ],
+      [
+        [
+          "ORB",
+          "Current"
+        ]
+      ]
+    ]
+  },
+  {
+    "owner": "Sam",
+    "total": 3672,
+    "accounts": [
+      [
+        "A04",
+        3672
+      ]
+    ],
+    "providers": [
+      [
+        "Northstar",
+        3672
+      ]
+    ],
+    "funds": [
+      [
+        "EQ03",
+        3640
+      ],
+      [
+        "Cash",
+        32
+      ]
+    ],
+    "fees": [
+      13.104,
+      13.104,
+      0
+    ],
+    "savings": [
+      {
+        "provider": "Northstar",
+        "from": "Global All Cap",
+        "to": "Global Equity",
+        "saving": 7.279999999999999,
+        "currentRate": 0.0036,
+        "projectedRate": 0.0015999999999999999
+      }
+    ],
+    "cash": 0,
+    "coverage": {
+      "full": 0,
+      "half": 0
+    },
+    "house": null,
+    "crypto": null,
+    "checks": [
+      [
+        [
+          "Global All Cap",
+          "Large move (+11.00%)"
+        ]
+      ],
+      []
+    ]
+  }
+]
