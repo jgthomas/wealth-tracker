@@ -31,17 +31,53 @@ test("Access protects every route and only the Current range is read", async (t)
   // Sheets omits trailing empty cells and returns unformatted amounts as numbers.
   const values = [
     [...Array(22).fill(""), "Base expenses GBP/month", 100],
-    ["Provider","Account","Portfolio","Investment","Units","Price date","Unit price","Value","Status",
-      "Owner","Theme","Display order", ...Array(10).fill(""),
-      "Cash ID","Cash account","Cash owner","Effective date","Balance GBP","Cash colour"],
-    ["Example","ISA","","EQ",2,"2026-01-01",5,10,"Current","Alex","blue",1,
-      ...Array(10).fill(""), "C1","Savings","Alex","2026-01-02",150,"#12877e"],
-    [...Array(22).fill(""), "C2","Shared","Family","2026-01-03",50],
+    [
+      "Provider",
+      "Account",
+      "Portfolio",
+      "Investment",
+      "Units",
+      "Price date",
+      "Unit price",
+      "Value",
+      "Status",
+      "Owner",
+      "Theme",
+      "Display order",
+      ...Array(10).fill(""),
+      "Cash ID",
+      "Cash account",
+      "Cash owner",
+      "Effective date",
+      "Balance GBP",
+      "Cash colour",
+    ],
+    [
+      "Example",
+      "ISA",
+      "",
+      "EQ",
+      2,
+      "2026-01-01",
+      5,
+      10,
+      "Current",
+      "Alex",
+      "blue",
+      1,
+      ...Array(10).fill(""),
+      "C1",
+      "Savings",
+      "Alex",
+      "2026-01-02",
+      150,
+      "#12877e",
+    ],
+    [...Array(22).fill(""), "C2", "Shared", "Family", "2026-01-03", 50],
   ];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const target = new URL(url);
-    if (target.href === issuer + "/cdn-cgi/access/certs")
-      return Response.json({ keys: [signingKey] });
+    if (target.href === issuer + "/cdn-cgi/access/certs") return Response.json({ keys: [signingKey] });
     assert.equal(options.redirect, "manual");
     calls.push(target.origin + target.pathname);
     if (target.origin === "https://oauth2.googleapis.com")
@@ -65,10 +101,7 @@ test("Access protects every route and only the Current range is read", async (t)
   }
   function request(path, jwt, settings = env) {
     const headers = jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {};
-    return worker.fetch(
-      new Request("https://example.org" + path, { headers }),
-      settings,
-    );
+    return worker.fetch(new Request("https://example.org" + path, { headers }), settings);
   }
   const credentials = [
     undefined,
@@ -94,10 +127,10 @@ test("Access protects every route and only the Current range is read", async (t)
   const response = await request("/api/portfolio?range=Accounts", approved);
   const data = await response.json();
   assert.deepEqual(data, values);
-  const {rows, cash, monthlyExpenses} = parseSnapshot(Papa.unparse(data));
+  const { rows, cash, monthlyExpenses } = parseSnapshot(Papa.unparse(data));
   assert.equal(sum(rows), 10);
   assert.equal(sum(cash), 200);
-  assert.deepEqual(cashCoverage(sum(cashForOwner(cash, "Alex")), monthlyExpenses), {full:1, half:3});
+  assert.deepEqual(cashCoverage(sum(cashForOwner(cash, "Alex")), monthlyExpenses), { full: 1, half: 3 });
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.deepEqual(calls, [
     "https://oauth2.googleapis.com/token",

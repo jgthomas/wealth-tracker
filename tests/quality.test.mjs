@@ -1,152 +1,237 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {appsScript} from "./apps-script.mjs";
-import {qualityReport, staleMarketDate, readQuality} from "../dashboard/quality.mjs";
+import { appsScript } from "./apps-script.mjs";
+import { qualityReport, staleMarketDate, readQuality } from "../dashboard/quality.mjs";
 
 test("both directions warn at 10% and quarantine at 25% against the last accepted price", () => {
   const app = appsScript();
-  for (const [candidate,result] of [[99,"Updated"],[109.99,"Updated"],[90.01,"Updated"],
-    [110,"Large move"],[90,"Large move"],[124.99,"Large move"],[75.01,"Large move"],
-    [125,"Quarantined"],[75,"Quarantined"],[10000,"Quarantined"],[1,"Quarantined"]]) {
-    const event = {group:"Investments",candidate,previous:100};
-    assert.equal(app.assessQuote_(event,null,()=>false),result!=="Quarantined");
-    assert.equal(event.result,result);
+  for (const [candidate, result] of [
+    [99, "Updated"],
+    [109.99, "Updated"],
+    [90.01, "Updated"],
+    [110, "Large move"],
+    [90, "Large move"],
+    [124.99, "Large move"],
+    [75.01, "Large move"],
+    [125, "Quarantined"],
+    [75, "Quarantined"],
+    [10000, "Quarantined"],
+    [1, "Quarantined"],
+  ]) {
+    const event = { group: "Investments", candidate, previous: 100 };
+    assert.equal(
+      app.assessQuote_(event, null, () => false),
+      result !== "Quarantined",
+    );
+    assert.equal(event.result, result);
   }
 });
 
 test("one reviewed move permits only a fresh matching quote and expires after one use", () => {
   const app = appsScript();
   const properties = new Map();
-  app.PropertiesService = {getUserProperties:()=>({
-    setProperty:(k,v)=>properties.set(k,v),getProperty:k=>properties.get(k),deleteProperty:k=>properties.delete(k),
-  })};
-  const row=[new Date().toISOString(),"Investments","X","Fixture","",100,140,0.4,"Quarantined"];
-  app.auditSheet_=()=>({getRange:()=>({getValues:()=>[row]})});
-  const approve=()=>app.approveQuote_({value:"APPROVE",range:{getColumn:()=>12,getRow:()=>2,setValue(){}}});
-  const event = {group:"Investments",id:"X",source:"Fixture",previous:100,candidate:140};
+  app.PropertiesService = {
+    getUserProperties: () => ({
+      setProperty: (k, v) => properties.set(k, v),
+      getProperty: (k) => properties.get(k),
+      deleteProperty: (k) => properties.delete(k),
+    }),
+  };
+  const row = [new Date().toISOString(), "Investments", "X", "Fixture", "", 100, 140, 0.4, "Quarantined"];
+  app.auditSheet_ = () => ({ getRange: () => ({ getValues: () => [row] }) });
+  const approve = () =>
+    app.approveQuote_({ value: "APPROVE", range: { getColumn: () => 12, getRow: () => 2, setValue() {} } });
+  const event = { group: "Investments", id: "X", source: "Fixture", previous: 100, candidate: 140 };
   approve();
-  assert.equal(app.assessQuote_({...event,candidate:150}),false);
+  assert.equal(app.assessQuote_({ ...event, candidate: 150 }), false);
   approve();
-  assert.equal(app.assessQuote_(event),true);
-  assert.equal(event.result,"Approved");
-  assert.equal(app.assessQuote_({...event}),false);
-  row[0]="2020-01-01";
-  assert.throws(approve,/24 hours/);
+  assert.equal(app.assessQuote_(event), true);
+  assert.equal(event.result, "Approved");
+  assert.equal(app.assessQuote_({ ...event }), false);
+  row[0] = "2020-01-01";
+  assert.throws(approve, /24 hours/);
 });
 
 test("market staleness counts London weekdays across weekends and summer midnight", () => {
-  assert.equal(staleMarketDate("2026-06-05",new Date("2026-06-09T22:59:00Z")),false);
-  assert.equal(staleMarketDate("2026-06-05",new Date("2026-06-09T23:00:00Z")),true);
-  assert.equal(staleMarketDate("2026-06-11",new Date("2026-06-09T23:00:00Z")),false);
+  assert.equal(staleMarketDate("2026-06-05", new Date("2026-06-09T22:59:00Z")), false);
+  assert.equal(staleMarketDate("2026-06-05", new Date("2026-06-09T23:00:00Z")), true);
+  assert.equal(staleMarketDate("2026-06-11", new Date("2026-06-09T23:00:00Z")), false);
 });
 
 test("quality is filtered by section and holdings, and falls back for old exports", () => {
   const app = appsScript();
   const summary = [...Array(39).fill(""), ...app.qualityHeaders_()];
-  const cells = [...Array(39).fill(""),JSON.stringify([{id:"A",result:"Updated"},{id:"B",result:"Failed"}]),
-    JSON.stringify([{id:"coin",result:"Updated"}]),"","","","","","","Complete row 5"];
-  const quality = readQuality(summary,cells);
+  const cells = [
+    ...Array(39).fill(""),
+    JSON.stringify([
+      { id: "A", result: "Updated" },
+      { id: "B", result: "Failed" },
+    ]),
+    JSON.stringify([{ id: "coin", result: "Updated" }]),
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Complete row 5",
+  ];
+  const quality = readQuality(summary, cells);
   const now = new Date("2026-01-01T12:00:00Z");
-  const snapshot = {quality, rows:["A","B"].map(symbol=>({owner:symbol,symbol,date:"2026-01-01",units:1})),
-    crypto:[{owner:"A",id:"coin",stamp:"2026-01-01T10:30:00Z"}]};
-  const report = (section,owner)=>qualityReport(snapshot,section,owner,now);
-  assert.equal(report("Investments","A").items[0].warning,false);
-  assert.equal(report("Investments","").items.filter(i=>i.warning).length,1);
-  assert.equal(report("Investments","").pending.length,0);
-  assert.equal(report("Cash","").pending.length,1);
-  assert.equal(report("Crypto","B").items.length,0);
-  assert.equal(report("Crypto","A").items[0].warning,false);
+  const snapshot = {
+    quality,
+    rows: ["A", "B"].map((symbol) => ({ owner: symbol, symbol, date: "2026-01-01", units: 1 })),
+    crypto: [{ owner: "A", id: "coin", stamp: "2026-01-01T10:30:00Z" }],
+  };
+  const report = (section, owner) => qualityReport(snapshot, section, owner, now);
+  assert.equal(report("Investments", "A").items[0].warning, false);
+  assert.equal(report("Investments", "").items.filter((i) => i.warning).length, 1);
+  assert.equal(report("Investments", "").pending.length, 0);
+  assert.equal(report("Cash", "").pending.length, 1);
+  assert.equal(report("Crypto", "B").items.length, 0);
+  assert.equal(report("Crypto", "A").items[0].warning, false);
   now.setSeconds(1);
-  assert.equal(report("Crypto","A").items[0].warning,true);
-  assert.equal(readQuality([],[]),null);
+  assert.equal(report("Crypto", "A").items[0].warning, true);
+  assert.equal(readQuality([], []), null);
 });
 
 test("crypto accepts large market and redemption changes without movement alerts", () => {
   const app = appsScript();
-  const cache = new Map([["x",["Alex","X",5,"x",100,500,"2026-01-01","OK","Z",2]]]);
-  const checks = new Map(), events = [];
-  const run = (price,rate)=>app.checkCrypto_(["x"],{ids:["z","x"]},
-    new Map([["x",{price,stamp:"2026-01-02",rate}]]),cache,checks,events,Date.now()).get("x");
-  for (const [price,rate] of [[75,1.5],[110,3],[250,0.5]]) {
-    const result = run(price,rate);
-    assert.equal(result.price,price);
-    assert.equal(result.rate,rate);
-    assert.equal(result.status,"OK");
-    assert.equal(checks.get("x").result,"Updated");
-    assert.equal(checks.get("x:rate").result,"Updated");
+  const cache = new Map([["x", ["Alex", "X", 5, "x", 100, 500, "2026-01-01", "OK", "Z", 2]]]);
+  const checks = new Map(),
+    events = [];
+  const run = (price, rate) =>
+    app
+      .checkCrypto_(
+        ["x"],
+        { ids: ["z", "x"] },
+        new Map([["x", { price, stamp: "2026-01-02", rate }]]),
+        cache,
+        checks,
+        events,
+        Date.now(),
+      )
+      .get("x");
+  for (const [price, rate] of [
+    [75, 1.5],
+    [110, 3],
+    [250, 0.5],
+  ]) {
+    const result = run(price, rate);
+    assert.equal(result.price, price);
+    assert.equal(result.rate, rate);
+    assert.equal(result.status, "OK");
+    assert.equal(checks.get("x").result, "Updated");
+    assert.equal(checks.get("x:rate").result, "Updated");
   }
-  assert.equal(cache.get("x")[2],5);
-  assert.equal(events.length,6);
+  assert.equal(cache.get("x")[2], 5);
+  assert.equal(events.length, 6);
 });
 
 test("a transport failure for the contract preserves successful market prices", () => {
   const app = appsScript();
-  app.PropertiesService={getScriptProperties:()=>({getProperty:()=>null})};
-  app.UrlFetchApp={fetch(url){
-    if(url==="rpc") throw Error("unavailable");
-    return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({x:{gbp:12,last_updated_at:Math.floor(Date.now()/1000)}})};
-  }};
-  const quote=app.fetchCrypto_(["x"],{ids:["z","x"],rpc:"rpc"}).get("x");
-  assert.equal(quote.price,12);
-  assert.equal(quote.status,"Redemption unavailable");
+  app.PropertiesService = { getScriptProperties: () => ({ getProperty: () => null }) };
+  app.UrlFetchApp = {
+    fetch(url) {
+      if (url === "rpc") throw Error("unavailable");
+      return {
+        getResponseCode: () => 200,
+        getContentText: () =>
+          JSON.stringify({ x: { gbp: 12, last_updated_at: Math.floor(Date.now() / 1000) } }),
+      };
+    },
+  };
+  const quote = app.fetchCrypto_(["x"], { ids: ["z", "x"], rpc: "rpc" }).get("x");
+  assert.equal(quote.price, 12);
+  assert.equal(quote.status, "Redemption unavailable");
 });
 
 test("seeded portfolio balance rows are optional and an incomplete dated change is pending", () => {
-  const app=appsScript();
-  assert.equal(app.incompleteEdit_("Balances",["P","","",""]),false);
-  assert.equal(app.incompleteEdit_("Balances",["P","2026-01-01","",""]),true);
-  assert.equal(app.incompleteEdit_("Balances",["P","2026-01-01",0,""]),false);
+  const app = appsScript();
+  assert.equal(app.incompleteEdit_("Balances", ["P", "", "", ""]), false);
+  assert.equal(app.incompleteEdit_("Balances", ["P", "2026-01-01", "", ""]), true);
+  assert.equal(app.incompleteEdit_("Balances", ["P", "2026-01-01", 0, ""]), false);
 });
 
 test("quality setup preserves existing data, reruns safely and refuses unexpected cells", () => {
-  const app=appsScript();
-  let width=39;
-  const block=[Array(10).fill(""),Array(10).fill("")];
-  const output={ getMaxColumns:()=>width,insertColumnsAfter:(at,count)=>{assert.equal(at,39);width+=count;},
-    getRange:(r,c,h,w)=>({getValues:()=>structuredClone(block),setValues:([titles])=>{
-      assert.deepEqual([r,c,h,w],[1,40,1,10]);block[0]=structuredClone(titles);
-    }})};
+  const app = appsScript();
+  let width = 39;
+  const block = [Array(10).fill(""), Array(10).fill("")];
+  const output = {
+    getMaxColumns: () => width,
+    insertColumnsAfter: (at, count) => {
+      assert.equal(at, 39);
+      width += count;
+    },
+    getRange: (r, c, h, w) => ({
+      getValues: () => structuredClone(block),
+      setValues: ([titles]) => {
+        assert.deepEqual([r, c, h, w], [1, 40, 1, 10]);
+        block[0] = structuredClone(titles);
+      },
+    }),
+  };
   app.qualityBlock_(output);
-  block[1][0]="[]";
-  assert.equal(app.qualityBlock_(output)[0],"[]");
-  assert.equal(width,49);
-  block[0][5]="Existing field";
-  assert.throws(()=>app.qualityBlock_(output),/other data/);
-  assert.equal(block[0][5],"Existing field");
+  block[1][0] = "[]";
+  assert.equal(app.qualityBlock_(output)[0], "[]");
+  assert.equal(width, 49);
+  block[0][5] = "Existing field";
+  assert.throws(() => app.qualityBlock_(output), /other data/);
+  assert.equal(block[0][5], "Existing field");
 });
 
 test("an unchanged week and a missed scheduled check are separate from an old effective date", () => {
-  const check = {result:"Unchanged",attempt:"2026-06-12T06:00:00Z",fullAttempt:"2026-06-12T06:00:00Z",
-    changed:"2026-06-01T12:00:00Z",etf:true};
-  const snapshot = {quality:{investments:new Map([["A",check]]),pending:[]},
-    refresh:{since:"2026-05-01T00:00:00Z"},
-    rows:[{symbol:"A",date:"2026-06-12",units:1}]};
-  const message = time=>qualityReport(snapshot,"Investments","",new Date(time)).items[0].message;
-  assert.match(message("2026-06-12T15:00:00Z"),/Unchanged/);
-  assert.match(message("2026-06-12T19:00:00Z"),/overdue/);
-  assert.match(message("2026-06-17T19:00:00Z"),/Stale price/);
+  const check = {
+    result: "Unchanged",
+    attempt: "2026-06-12T06:00:00Z",
+    fullAttempt: "2026-06-12T06:00:00Z",
+    changed: "2026-06-01T12:00:00Z",
+    etf: true,
+  };
+  const snapshot = {
+    quality: { investments: new Map([["A", check]]), pending: [] },
+    refresh: { since: "2026-05-01T00:00:00Z" },
+    rows: [{ symbol: "A", date: "2026-06-12", units: 1 }],
+  };
+  const message = (time) => qualityReport(snapshot, "Investments", "", new Date(time)).items[0].message;
+  assert.match(message("2026-06-12T15:00:00Z"), /Unchanged/);
+  assert.match(message("2026-06-12T19:00:00Z"), /overdue/);
+  assert.match(message("2026-06-17T19:00:00Z"), /Stale price/);
 });
 
 test("approval cannot be used against a different baseline, source or expired review", () => {
-  const app=appsScript();
-  const review={source:"Feed",previous:100,candidate:130,expires:Date.now()+10000};
-  app.PropertiesService={getUserProperties:()=>({getProperty:()=>JSON.stringify(review),deleteProperty(){}})};
-  const event={source:"Feed",previous:100,candidate:130};
-  assert.equal(app.consumeReview_({...event,previous:101}),false);
-  assert.equal(app.consumeReview_({...event,source:"Other"}),false);
-  review.expires=1;
-  assert.equal(app.consumeReview_(event),false);
+  const app = appsScript();
+  const review = { source: "Feed", previous: 100, candidate: 130, expires: Date.now() + 10000 };
+  app.PropertiesService = {
+    getUserProperties: () => ({ getProperty: () => JSON.stringify(review), deleteProperty() {} }),
+  };
+  const event = { source: "Feed", previous: 100, candidate: 130 };
+  assert.equal(app.consumeReview_({ ...event, previous: 101 }), false);
+  assert.equal(app.consumeReview_({ ...event, source: "Other" }), false);
+  review.expires = 1;
+  assert.equal(app.consumeReview_(event), false);
 });
 
 test("manual sections and empty owner views have no price checks even with pending edits", () => {
   const snapshot = {
-    quality: {pending:[{name:"Owners",message:"Complete row 2"}], investments:new Map(), crypto:new Map()},
-    rows: [{owner:"A",manual:true}, {owner:"A",units:0}, {owner:"B",units:1}],
-    crypto: [{owner:"A",units:0}, {owner:"B",units:1}],
+    quality: {
+      pending: [{ name: "Owners", message: "Complete row 2" }],
+      investments: new Map(),
+      crypto: new Map(),
+    },
+    rows: [
+      { owner: "A", manual: true },
+      { owner: "A", units: 0 },
+      { owner: "B", units: 1 },
+    ],
+    crypto: [
+      { owner: "A", units: 0 },
+      { owner: "B", units: 1 },
+    ],
   };
-  for (const section of ["Cash","House","Investments","Crypto"]) {
-    const report = qualityReport(snapshot,section,"A");
-    assert.equal(report.items.length,0);
-    assert.equal(report.pending.length,1);
+  for (const section of ["Cash", "House", "Investments", "Crypto"]) {
+    const report = qualityReport(snapshot, section, "A");
+    assert.equal(report.items.length, 0);
+    assert.equal(report.pending.length, 1);
   }
 });

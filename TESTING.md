@@ -18,9 +18,62 @@ Fidelity calendar validation rejects impossible dates before they can roll into 
 - `fees.test.mjs` checks annual charges, minimums, caps, offsets and weighting.
 - `worker/access.test.mjs` uses temporary keys and simulated network responses to check access and the Sheets range.
 
-GitHub Actions runs the same command on pushes, pull requests and manual runs.
-It then runs `npm run build` and `npm run build:cf`.
-These compile local assets only. The checks have read-only repository permissions and use simulated services. A separate job can publish Cloudflare on a push to main only after both checks pass and deployment is enabled. See [the activation guide](CLOUDFLARE.md#enable-github-deployment-when-ready).
+## Development loop
+
+Run `npm test` during implementation. The fast-check properties use fixed seeds
+and 950 generated examples per run. On failure, keep the seed and shrink path
+from the output to reproduce the example. Add a focused regression test when
+fixing a defect.
+
+Run `npm run check` before pushing. It lints source, checks formatting, runs
+the Node suite with coverage, builds both dashboards and exercises them in Chromium.
+Secret scanning remains separate. No Google or Cloudflare access is needed.
+
+- `npm run lint` checks the dashboard, Worker, public Apps Script and Node files.
+  `npm run lint:fix` applies available fixes, so review its diff. Three existing
+  findings are recorded in `eslint-suppressions.json` by file and rule. Remove
+  entries as they are resolved. Avoid regenerating the baseline for new changes.
+- `npm run format` applies Prettier to tests, tooling, configuration and the
+  workflow. `npm run format:check` verifies these without writing files.
+  Application files and provider fixtures are outside the formatting scope.
+- `npm run coverage` measures loaded dashboard calculation modules, the Worker
+  and public Apps Script files. Each script has its own VM filename and shares
+  a context with the others. Initial aggregate floors are 87% lines, 88% branches
+  and 93% functions. The browser UI is tested separately.
+- `npm run test:browser` tests the existing builds. Rebuild both after changes
+  or use `npm run check`. Playwright starts two temporary loopback previews on
+  ports 4281 and 4282. The Cloudflare build receives simulated API responses.
+  Outside CI, local Chromium at `/usr/bin/chromium` is detected automatically.
+  Set `CHROMIUM_PATH` for another executable or install the bundled browser with
+  `npx playwright install chromium --only-shell`. Optional local engines can be
+  installed with `npx playwright install firefox webkit` and run with
+  `npx playwright test --project=firefox --project=webkit`.
+
+## Local mutation testing
+
+Run a focused check after editing a calculation and its tests. Examples follow.
+
+```sh
+npm run mutate -- src/CurrentFunds.gs:29-29
+npm run mutate -- dashboard/fees.mjs
+```
+
+Without a target the command checks the entire CurrentFunds module. Check line
+numbers after edits. The command rejects CI and runs independently of all routine
+checks. Stryker copies allowlisted calculations and tests to a temporary directory,
+using a JavaScript suffix for the Apps Script copies. The VM receives only the
+active mutation selector. The command runner runs the calculation suites for each
+mutation, so full modules can be slow. Open `reports/mutation.html` after a run.
+Inspect survivors for equivalent behaviour or missing assertions, improve tests
+and repeat. The next run replaces the report.
+
+## GitHub Actions
+
+Pushes, pull requests and manual runs start three parallel jobs for secret
+scanning, lint/format/Node coverage, and dashboard builds with Chromium tests.
+They use read-only repository permissions. The existing production job waits
+for all three and only publishes on enabled pushes to main.
+See the [activation guide](CLOUDFLARE.md#enable-github-deployment-when-ready).
 
 ## Secret scanning
 

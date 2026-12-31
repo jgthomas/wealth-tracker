@@ -1,0 +1,17 @@
+{
+  "dashboard/main.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/RoyalLondon.gs": {
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
+  "src/Valuation.gs": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  }
+}
