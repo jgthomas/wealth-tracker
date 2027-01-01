@@ -48,11 +48,11 @@ test("Worker refresh failure preserves data until access expires", async ({ page
     route.fulfill({ status, json: status === 200 ? json : [] }),
   );
   await page.goto(info.config.metadata.worker);
-  await expect(page.locator("#total")).toHaveText(total);
+  await expect(page.locator("#total")).toHaveText("£344,849.50");
   status = 503;
   await page.locator("#refresh").click();
   await expect(page.locator("#error")).toContainText("Unable to load");
-  await expect(page.locator("#total")).toHaveText(total);
+  await expect(page.locator("#total")).toHaveText("£344,849.50");
   status = 403;
   await page.locator("#refresh").click();
   await expect(page.locator("body")).toContainText("Access expired");
@@ -66,6 +66,8 @@ test("missing prices withhold affected totals while older quotes remain visible"
   for (const row of rows.filter((r) => r[3] === "EQ02")) row.splice(5, 4, "", "", "", "Missing price");
   await page.route("**/api/portfolio", (route) => route.fulfill({ json: rows }));
   await page.goto(info.config.metadata.worker);
+  await expect(page.locator("#pending-note")).toContainText("Equity");
+  await page.getByRole("button", { name: "Equity", exact: true }).click();
   await expect(page.locator("#quality")).toContainText("No verified price");
   await expect(page.locator("#quality")).toContainText("Stale price");
   await expect(page.locator("#overview")).toBeHidden();

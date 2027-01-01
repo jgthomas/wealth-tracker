@@ -52,8 +52,7 @@ $("main").append(cashPanel);
 function render() {
   if (!currentSnapshot) return;
   const { rows: allRows, cash, house, crypto: cryptoBalance } = currentSnapshot;
-  const available = new Set(["Investments"]);
-  if (!cloudflare) available.add("Net Worth");
+  const available = new Set(["Net Worth", "Investments"]);
   if (cash.length || currentSnapshot?.quality?.pending.some((p) => p.name === "Cash")) available.add("Cash");
   if (house) available.add("House");
   if (cryptoBalance || currentSnapshot?.quality?.pending.some((p) => p.name === "Crypto"))
