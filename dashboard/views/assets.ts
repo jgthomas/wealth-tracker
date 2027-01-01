@@ -2,6 +2,24 @@ import { $, escape, money, hidden, formatDate, icons } from "./display.ts";
 import { allocationRing, categoryColour } from "./charts.ts";
 import { cryptoForOwner, cashCoverage, cashForOwner, cashTotal, houseEquity, percent } from "../portfolio.ts";
 import type { Snapshot, CashAccount } from "../../shared/types.ts";
+
+const cryptoDigits = new Intl.NumberFormat("en-GB", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+  roundingMode: "trunc",
+  useGrouping: false,
+});
+const cryptoDisplay = new Intl.NumberFormat("en-GB", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  roundingMode: "halfTrunc",
+});
+
+function formatCryptoQuantity(value: number) {
+  // Ignore digits beyond the third so even a trailing 5999… rounds down.
+  return cryptoDisplay.format(Number(cryptoDigits.format(value)));
+}
+
 export function renderCrypto(
   currentSnapshot: Snapshot,
   owner: string,
@@ -36,7 +54,7 @@ export function renderCrypto(
     return;
   }
   const base = data.token ? escape(data.token.target) : "";
-  const quantity = (n: number) => (hidden ? "••••" : n.toLocaleString("en-GB", { maximumFractionDigits: 8 }));
+  const quantity = (n: number) => (hidden ? "••••" : formatCryptoQuantity(n));
 
   const age = Date.now() - Date.parse(data.stamp!);
   const warning = currentSnapshot?.quality

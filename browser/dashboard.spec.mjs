@@ -86,3 +86,30 @@ test("fee details reopen after changing owner and privacy", async ({ page }) => 
   await button.click();
   await expect(detail).toBeHidden();
 });
+
+test("crypto rounds on the third digit only and calculates with unrounded units", async ({ page }) => {
+  const rows = Papa.parse(readFileSync(sample, "utf8"), { skipEmptyLines: true }).data;
+  const units = rows[0].indexOf("Units", rows[0].indexOf("Crypto owner"));
+  const rate = rows[0].indexOf("Redemption rate");
+  const base = rows.find((row) => row[units - 1] === "LUM");
+  const token = rows.find((row) => row[units - 1] === "sLUM");
+  await page.goto("/");
+  await expect(page.locator("#total")).toHaveText(total);
+  for (const [direct, staked, ratio, expectedUnits, expectedRedemption] of [
+    ["0.106", "0.105999", "1.235999", ["0.11", "0.10"], ["1.23", "0.13 LUM", "0.24 LUM"]],
+    ["0.105", "0.996", "1.236", ["0.10", "1.00"], ["1.24", "1.23 LUM", "1.34 LUM"]],
+  ]) {
+    base[units] = direct;
+    token[units] = staked;
+    token[rate] = ratio;
+    await page.locator("#file").setInputFiles({
+      name: "rounding.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(Papa.unparse(rows)),
+    });
+    await page.getByRole("button", { name: "Crypto", exact: true }).click();
+    await page.locator("#owners").getByText("Alex").click();
+    await expect(page.locator("table.crypto tbody td:first-of-type")).toHaveText(expectedUnits);
+    await expect(page.locator(".coverage b:visible")).toHaveText(expectedRedemption);
+  }
+});
