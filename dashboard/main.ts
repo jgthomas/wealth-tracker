@@ -60,7 +60,7 @@ function setupNavigation() {
   const areas = document.createElement("div");
   areas.id = "areas";
   $(".source").prepend(areas);
-  for (const name of ["Assets", "Income", "Overview", "DC", "Teachers", "State"]) {
+  for (const name of ["Assets", "Income", "Overview", "ISA", "DC", "Teachers", "State"]) {
     const area = name === "Assets" || name === "Income";
     const button = document.createElement("button");
     button.dataset.name = name;

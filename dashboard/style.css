@@ -1025,3 +1025,5 @@ header #streams { width:auto; height:60px; justify-content:flex-start; gap:19px;
 #cash-panel .valuation th { padding-left:0 }
 #cash-panel .valuation tr:last-child { color:var(--tab); font-size:1.12em }
 [data-theme="dark"] #cash-panel .valuation tr:last-child { color:var(--tab-dark) }
+
+.private-pension-note { color:var(--muted); line-height:1.55; margin:0 0 18px }

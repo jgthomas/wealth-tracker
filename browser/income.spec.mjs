@@ -22,8 +22,8 @@ test("local income uses the DC owner equity total and remembers the asset select
   await expect(page.locator("#income-assumptions li")).toHaveCount(5);
   await expect(page.locator(".income-column strong")).toHaveText(["Alex", "Robin", "Robin", "Alex"]);
   await expect(page.locator(".income-chart").last().locator("tbody th")).toHaveText([
-    "Beacon",
-    "Meadow",
+    "Beacon pension",
+    "Meadow pension",
     "Meridian",
     "Northstar",
   ]);
@@ -50,9 +50,20 @@ test("local income uses the DC owner equity total and remembers the asset select
   await page.locator("#privacy").click();
   await expect(page.locator("#cash-panel")).not.toContainText("£");
   await page.locator("#privacy").click();
-  await click("Meridian");
+  await click("ISA");
+  await expect(page.locator("h1")).toHaveText("ISA income");
+  await expect(page.locator("#total")).toHaveText("£556.80");
+  await expect(page.locator("#counts")).toContainText("4% of £13,920.00");
+  await expect(page.locator("#cash-panel tbody td:last-child")).toHaveText([
+    "£417.60",
+    "£487.20",
+    "£556.80",
+    "£626.40",
+  ]);
+  await click("Private");
+  await expect(page.locator("#counts")).toContainText("4% of £23,750.00");
   await expect(page.locator(".income-heading, #income-assumptions")).toHaveCount(0);
-  await expect(page.locator("#total")).toHaveText("£1,506.80");
+  await expect(page.locator("#total")).toHaveText("£950.00");
   await click("Meadow");
   await expect(page.locator(".rvf td")).toHaveText(["£5,000.00", "× 20", "£100,000.00"]);
   await expect(page.locator(".dc-equivalent td").last()).toHaveText("£123,952.90");
@@ -122,19 +133,39 @@ test("imported Income uses accrued amounts, separate forecasts and owner-specifi
     "State pension age (68)",
   ]);
   await expect(page.locator("#income-assumptions li")).toContainText([
-    "Teachers pension",
+    "Teachers’ pension",
     "State pension",
-    "The teachers pension is not taken early.",
+    "The Teachers’ pension is not taken early.",
     "The state pension still exists.",
   ]);
-  await click("DC");
-  await expect(page.locator("#cash-panel tbody td:last-child")).toHaveText([
-    "£1,130.10",
-    "£1,318.45",
-    "£1,506.80",
-    "£1,695.15",
+  await expect(page.locator("#streams button")).toHaveText(["Total", "ISA", "Private", "Teachers’", "State"]);
+  await expect(page.locator("h1")).toHaveText("Total annual income");
+  await expect(page.locator(".income-chart").last().locator("tbody th")).toContainText([
+    "Teachers’ pension",
+    "State pension",
   ]);
-  await click("Teachers");
+  await click("ISA");
+  await expect(page.locator("h1")).toHaveText("ISA income");
+  await expect(page.locator("#total")).toHaveText("£556.80");
+  await expect(page.locator("#counts")).toContainText("4% of £13,920.00");
+  await expect(page.locator("#cash-panel tbody td:last-child")).toHaveText([
+    "£417.60",
+    "£487.20",
+    "£556.80",
+    "£626.40",
+  ]);
+  await click("Private");
+  await expect(page.locator("#counts")).toContainText("4% of £23,750.00");
+  await expect(page.locator(".private-pension-note")).toContainText("defined contribution (DC) pension");
+  await expect(page.locator("#cash-panel small")).toHaveText("Total");
+  await expect(page.locator("#cash-panel tbody td:last-child")).toHaveText([
+    "£712.50",
+    "£831.25",
+    "£950.00",
+    "£1,068.75",
+  ]);
+  await click("Teachers’");
+  await expect(page.locator("h1")).toHaveText("Teachers’ pension");
   await expect(page.locator(".rvf td").last()).toHaveText("£100,000.00");
   await expect(page.locator(".dc-equivalent")).toContainText("Income A9:D9");
   rows[0].push(...scenarioHeaders);
@@ -175,7 +206,8 @@ test("Worker Income uses Sheets figures, reloads the selected stream and masks e
   await click("Income");
   await expect(page.locator("#price-refresh")).toContainText("Google Sheets");
   await expect(page.locator(".hero strong")).toHaveText(["£1,506.80", "£11,506.80"]);
-  await click("Teachers");
+  await click("Teachers’");
+  await expect(page.locator("h1")).toHaveText("Teachers’ pension");
   await expect(page.locator(".rvf td").last()).toHaveText("£120,000.00");
   await expect(page.locator(".dc-equivalent td").last()).toHaveText("£150,000.00");
   rows[1][column.end + 6] = 6400;
@@ -184,7 +216,7 @@ test("Worker Income uses Sheets figures, reloads the selected stream and masks e
   await expect(page.locator(".rvf td").last()).toHaveText("£128,000.00");
   await expect(page.locator(".annuity-equivalent td").last()).toHaveText("£160,000.00");
   await page.locator("#privacy").click();
-  for (const stream of ["Teachers", "DC", "State", "Overview"]) {
+  for (const stream of ["Teachers’", "ISA", "Private", "State", "Total"]) {
     await click(stream);
     await expect(page.locator("#total")).toHaveText("••••••");
     await expect(page.locator("#counts, #cash-panel, #second-income").filter({ hasText: "£" })).toHaveCount(

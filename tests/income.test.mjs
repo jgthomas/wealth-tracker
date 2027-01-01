@@ -15,7 +15,7 @@ test("DC only uses the configured owner and selects 4% or the base when unavaila
   assert.equal(data.forecast1, null);
   assert.equal(data.forecast2, null);
   assert.deepEqual(
-    data.rates.map((r) => r.rate),
+    data.isaIncome.rates.map((r) => r.rate),
     [3, 3.5, 4, 4.5],
   );
   assert.equal(incomeEstimate({ income: income.with(9, "2"), rows }).totals.annual, 900);
@@ -129,16 +129,16 @@ test("income stages add only eligible wrappers and accrued benefits once", () =>
   const result = incomeEstimate({ income, rows: holdings });
   assert.equal(result.isa, 400);
   assert.equal(result.pension, 120);
-  assert.equal(result.selected.annual, 520);
+  assert.equal(result.combined, 520);
   assert.equal(result.totals.annual, 1120);
   assert.equal(result.totals.first, 620);
   assert.equal(result.totals.second, 500);
   const missing = incomeEstimate({ income, rows: [...rows, { ...holdings[2], missing: true }] });
   assert.equal(missing.isa, 400);
-  assert.equal(missing.selected, undefined);
+  assert.equal(missing.combined, null);
   assert.equal(missing.totals, null);
   const partial = incomeEstimate({ income: income.with(6, ""), rows: holdings });
-  assert.equal(partial.selected.annual, 520);
+  assert.equal(partial.combined, 520);
   assert.equal(partial.totals, null);
 });
 
@@ -200,4 +200,26 @@ test("annuity discounts the purchase cost in real terms using only the shared pe
   assert.equal(data.annuity.today.toFixed(2), "5882.35");
   assert.equal(incomeEstimate({ income: fields.with(10, "0"), rows }).annuity.today, 6000);
   assert.equal(data.totals.annual, 1000);
+});
+
+test("ISA and private withdrawals use independent balances and reconcile after rounding", () => {
+  const isa = { ...rows[0], value: 1000.13 };
+  const pension = { ...isa, wrapper: "SIPP", value: 2000.13 };
+  const data = incomeEstimate({ income, rows: [isa, pension, rows[1]] });
+  assert.equal(data.isaIncome.pot, 1000.13);
+  assert.equal(data.privateIncome.pot, 2000.13);
+  assert.deepEqual(
+    data.isaIncome.rates.map((r) => r.annual),
+    [30, 35, 40.01, 45.01],
+  );
+  assert.deepEqual(
+    data.privateIncome.rates.map((r) => r.annual),
+    [60, 70, 80.01, 90.01],
+  );
+  assert.equal(data.combined, 120.02);
+  assert.equal(data.totals.annual, 720.02);
+  const incomplete = incomeEstimate({ income, rows: [{ ...isa, missing: true }, pension] });
+  assert.equal(incomplete.pension, 80.01);
+  assert.equal(incomplete.isa, null);
+  assert.equal(incomplete.totals, null);
 });

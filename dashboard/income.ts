@@ -60,10 +60,10 @@ export function incomeEstimate(snapshot: Snapshot, sample = false) {
   const owner = first;
   const holdings = owner ? snapshot.rows.filter((row) => row.owner === owner) : [];
   const eligible = holdings.filter((row) => wrapperType(row) !== "Other");
-  const pot = eligible.length ? portfolio(eligible).total : null;
-  const isaPot = eligible.length
-    ? portfolio(eligible.filter((row) => wrapperType(row) === "ISA")).total
-    : null;
+  const balance = (wrapper: "ISA" | "Pension") =>
+    eligible.length ? portfolio(eligible.filter((row) => wrapperType(row) === wrapper)).total : null;
+  const isaPot = balance("ISA");
+  const pensionPot = balance("Pension");
   const percentages: number[] = [];
   if (
     base &&
@@ -82,21 +82,26 @@ export function incomeEstimate(snapshot: Snapshot, sample = false) {
     }
   }
   const rate = percentages.find((value) => value === 4) ?? percentages[0];
-  const rates =
-    pot === null ? [] : percentages.map((rate) => ({ rate, annual: Math.round(pot * rate) / 100 }));
-  const selected = rates.find((row) => row.rate === rate);
-  const isa = isaPot !== null && rate ? Math.round(isaPot * rate) / 100 : null;
-  const dc = selected?.annual ?? null;
-  // Allocate the rounding penny to the pension so the split matches the DC page.
-  const pension = dc !== null && isa !== null ? Math.round((dc - isa) * 100) / 100 : null;
+  function withdrawals(pot: number | null) {
+    const rates =
+      pot === null ? [] : percentages.map((rate) => ({ rate, annual: Math.round(pot * rate) / 100 }));
+    const selected = rates.find((row) => row.rate === rate);
+    return { pot, rates, selected };
+  }
+  const isaIncome = withdrawals(isaPot);
+  const privateIncome = withdrawals(pensionPot);
+  const isa = isaIncome.selected?.annual ?? null;
+  const pension = privateIncome.selected?.annual ?? null;
+  // Sum the displayed annual amounts so the two pages reconcile to the penny.
+  const combined = isa === null || pension === null ? null : Math.round((isa + pension) * 100) / 100;
   const totals =
-    dc !== null && teachers !== null && state1 !== null && state2 !== null
+    combined !== null && teachers !== null && state1 !== null && state2 !== null
       ? {
-          first: dc + state1,
+          first: combined + state1,
           second: teachers + state2,
           state: state1 + state2,
           teachers,
-          annual: dc + state1 + teachers + state2,
+          annual: combined + state1 + teachers + state2,
         }
       : null;
   return {
@@ -109,9 +114,9 @@ export function incomeEstimate(snapshot: Snapshot, sample = false) {
     teachers,
     dc: dcEquivalent(teachers, assumptions.slice(0, 4)),
     annuity: annuityEquivalent(teachers, [assumptions[0] ?? "", ...assumptions.slice(4)]),
-    pot,
-    rates,
-    selected,
+    isaIncome,
+    privateIncome,
+    combined,
     rate,
     isa,
     pension,

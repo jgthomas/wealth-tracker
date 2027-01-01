@@ -16,7 +16,17 @@ for (const [width, height] of [
     await page.getByRole("button", { name: "Equity", exact: true }).click();
     await expect(page.locator("#total")).toHaveText("£51,874.50");
     if (width === 390) await page.locator("#theme").click();
-    for (const section of ["Net Worth", "Equity", "Cash", "House", "Crypto", "Income", "Meadow"]) {
+    for (const section of [
+      "Net Worth",
+      "Equity",
+      "Cash",
+      "House",
+      "Crypto",
+      "Income",
+      "ISA",
+      "Private",
+      "Meadow",
+    ]) {
       await page
         .getByRole("button", { name: section === "Net Worth" ? "Total" : section, exact: true })
         .click();

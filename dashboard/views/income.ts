@@ -4,6 +4,9 @@ import { $, cloudflare, drawWave, escape, icons, money } from "./display.ts";
 
 const fictional = { DC: "Meridian", Teachers: "Meadow", State: "Beacon" };
 export function incomeLabel(name: string, sample: boolean) {
+  if (name === "Overview") return "Total";
+  if (name === "DC") return "Private";
+  if (!sample && name === "Teachers") return "Teachers’";
   return sample && Object.hasOwn(fictional, name) ? fictional[name as keyof typeof fictional] : name;
 }
 
@@ -19,8 +22,8 @@ function chart(data: Income, includeBenefits: boolean, sample: boolean) {
   if (includeBenefits) {
     if (teachers === null || state1 === null || state2 === null) return "";
     sources.push(
-      { name: incomeLabel("Teachers", sample), colour: "#209571", values: [0, teachers] },
-      { name: incomeLabel("State", sample), colour: "#a18aff", values: [state1, state2] },
+      { name: incomeLabel("Teachers", sample) + " pension", colour: "#209571", values: [0, teachers] },
+      { name: incomeLabel("State", sample) + " pension", colour: "#a18aff", values: [state1, state2] },
     );
   }
   const people = [first, second]
@@ -67,15 +70,14 @@ const forecast = (value: number | null) =>
   "Forecast at 68 · " + (value === null ? "Not entered" : money(value) + " / year");
 
 function renderStages(data: Income, panel: HTMLElement, sample: boolean) {
-  const { selected, totals, rate } = data;
-  const dc = selected?.annual ?? null;
+  const { combined: dc, totals, rate } = data;
   const annual = totals?.annual ?? null;
   const heading = document.createElement("h2");
   heading.className = "income-heading";
   heading.textContent = "Private pension age (57)";
   $("#overview").before(heading);
   if (rate) $("#price-refresh").textContent += " · " + rate + "% withdrawal";
-  const missing = "Check DC owner, Equity prices and withdrawal settings.";
+  const missing = "Check the owner, Equity prices and withdrawal settings.";
   $("#total-label").textContent = "Annual income";
   $("#total").textContent = display(dc);
   $("#counts").textContent = dc === null ? missing : monthly(dc);
@@ -84,7 +86,7 @@ function renderStages(data: Income, panel: HTMLElement, sample: boolean) {
       ? monthly(annual)
       : dc === null
         ? missing
-        : "Enter both accrued State pensions and Teachers income.";
+        : "Enter both accrued State pensions and Teachers’ pension income.";
   panel.hidden = false;
   panel.innerHTML =
     (dc === null ? "" : chart(data, false, sample)) +
@@ -97,6 +99,7 @@ function renderStages(data: Income, panel: HTMLElement, sample: boolean) {
 export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElement, sample: boolean) {
   const data = incomeEstimate(snapshot, sample);
   const overview = stream === "Overview";
+  const isIsa = stream === "ISA";
   const isState = stream === "State";
   const isTeachers = stream === "Teachers";
   document.documentElement.dataset.portfolio =
@@ -105,11 +108,15 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
   $("#overview").hidden = false;
   for (const id of ["#balances", "#house-art", "#pending-note", "#quality-toggle", "#quality"])
     $(id).hidden = true;
-  $("h1").textContent = overview ? "Annual income overview" : incomeLabel(stream, sample) + " pension";
+  $("h1").textContent = overview
+    ? "Total annual income"
+    : isIsa
+      ? "ISA income"
+      : incomeLabel(stream, sample) + " pension";
   if (overview) {
     const assumptions = document.createElement("div");
     assumptions.id = "income-assumptions";
-    const pot = sample ? "Meridian" : "DC";
+    const pot = sample ? "Northstar and Meridian pots" : "ISA and private pension pots";
     const scheme = incomeLabel("Teachers", sample);
     const state = incomeLabel("State", sample);
     assumptions.innerHTML = `This is not a retirement <em>projection</em>.
@@ -117,10 +124,10 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
       using today’s balances and benefits already earned?
       <div>This assumes:</div>
       <ul>
-        <li>No further growth in the ${pot} pot.</li>
+        <li>No further growth in the ${pot}.</li>
         <li>No further accrual in the ${scheme} pension.</li>
         <li>No further accrual in the ${state} pension.</li>
-        <li>The ${sample ? scheme : "teachers"} pension is not taken early.</li>
+        <li>The ${scheme} pension is not taken early.</li>
         <li>The ${sample ? state : "state"} pension still exists.</li>
       </ul>`;
     $("h1").after(assumptions);
@@ -148,22 +155,28 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
     icons();
     return;
   }
-  const { first, second, state1, state2, forecast1, forecast2, teachers, pot, rates, selected } = data;
+  const { first, second, state1, state2, forecast1, forecast2, teachers } = data;
+  const { pot, rates, selected } = isIsa ? data.isaIncome : data.privateIncome;
   const annual = isState ? state1 : isTeachers ? teachers : (selected?.annual ?? null);
   $("#total-label").textContent =
     (isTeachers ? second : first) + (isState ? " · Accrued annual income" : " · Annual income");
   $("#total").textContent = display(annual);
   const counts = $("#counts");
   counts.textContent = monthly(annual);
-  if (stream === "DC") {
+  if (isIsa || stream === "DC") {
     if (!selected || pot === null)
-      counts.textContent = "Check DC owner, Equity prices and withdrawal settings.";
+      counts.textContent = "Check the owner, Equity prices and withdrawal settings.";
     else counts.textContent += " · " + selected.rate + "% of " + money(pot);
-  }
-  if (stream === "DC" && rates.length) {
     panel.hidden = false;
-    panel.innerHTML = `<section><h2>Withdrawal rates</h2><table><thead><tr><th>Rate</th><th>Monthly</th><th>Annual</th></tr></thead>
-      <tbody>${rates.map((row) => `<tr><th>${row.rate}%${row === selected ? "<small>Overview</small>" : ""}</th><td>${money(row.annual / 12)}</td><td>${money(row.annual)}</td></tr>`).join("")}</tbody></table></section>`;
+    panel.innerHTML = isIsa
+      ? ""
+      : `<p class="private-pension-note">This is a defined contribution (DC) pension.</p>`;
+    if (rates.length)
+      panel.insertAdjacentHTML(
+        "beforeend",
+        `<section><h2>Withdrawal rates</h2><table><thead><tr><th>Rate</th><th>Monthly</th><th>Annual</th></tr></thead>
+      <tbody>${rates.map((row) => `<tr><th>${row.rate}%${row === selected ? "<small>Total</small>" : ""}</th><td>${money(row.annual / 12)}</td><td>${money(row.annual)}</td></tr>`).join("")}</tbody></table></section>`,
+      );
   }
   if (isTeachers) {
     panel.hidden = false;
