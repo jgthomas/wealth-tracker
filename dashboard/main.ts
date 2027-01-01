@@ -141,7 +141,13 @@ function render() {
   showQuality();
   addTab("Family", "");
   for (const person of owners) addTab(person, person);
-  if (section === "Net Worth") return renderNetWorth(currentSnapshot, owner, cashPanel);
+  if (section === "Net Worth")
+    return renderNetWorth(currentSnapshot, owner, cashPanel, sample, () => {
+      income = true;
+      stream = "Teachers";
+      window.scrollTo(0, 0);
+      render();
+    });
   if (section === "House") return renderHouse(currentSnapshot, owner);
   if (section === "Cash") return renderCash(currentSnapshot, owner, cashPanel);
   if (section === "Crypto") return renderCrypto(currentSnapshot, owner, cashPanel, !source && !cloudflare);

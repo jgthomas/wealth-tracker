@@ -3,7 +3,9 @@ import { portfolio, wrapperType } from "./portfolio.ts";
 
 export const relevantValuationFactor = 20;
 export function rvfValuation(annual: number | null) {
-  return annual === null ? null : annual * relevantValuationFactor;
+  if (annual === null || annual < 0) return null;
+  const value = annual * relevantValuationFactor;
+  return Number.isSafeInteger(Math.round(value * 100)) ? value : null;
 }
 
 function parseSettings(settings: string[], count: number) {
@@ -48,14 +50,23 @@ function amount(cell?: string) {
   return Number.isSafeInteger(Math.round(value * 100)) ? value : null;
 }
 
-export function incomeEstimate(snapshot: Snapshot, sample = false) {
+export function pensionValuation(snapshot: Snapshot, sample = false) {
   const fields = snapshot.income;
   const first = (sample ? "Alex" : (fields?.[0] ?? "")).trim();
   const second = (sample ? "Robin" : (fields?.[1] ?? "")).trim();
-  if (!first || !second || first === second) return null;
-  const [state1, forecast1, state2, forecast2, teachers, base, step, count] = sample
-    ? [11200, 12500, 9600, 12100, 5000, 3, 0.5, 4]
-    : Array.from({ length: 8 }, (_, i) => amount(fields?.[i + 2]));
+  const annual = sample ? 5000 : amount(fields?.[6]);
+  const validOwners = !!first && !!second && first !== second;
+  const assigned = validOwners && snapshot.rows.some((row) => row.owner === second);
+  return { first, second, validOwners, annual, value: assigned ? rvfValuation(annual) : null };
+}
+
+export function incomeEstimate(snapshot: Snapshot, sample = false) {
+  const fields = snapshot.income;
+  const { first, second, validOwners, annual: teachers, value: rvf } = pensionValuation(snapshot, sample);
+  if (!validOwners) return null;
+  const [state1, forecast1, state2, forecast2, base, step, count] = sample
+    ? [11200, 12500, 9600, 12100, 3, 0.5, 4]
+    : [2, 3, 4, 5, 7, 8, 9].map((i) => amount(fields?.[i]));
   const assumptions = sample ? ["23", "1.6", "30", "4", "5", "1.5"] : (fields?.slice(10) ?? []);
   const owner = first;
   const holdings = owner ? snapshot.rows.filter((row) => row.owner === owner) : [];
@@ -112,6 +123,7 @@ export function incomeEstimate(snapshot: Snapshot, sample = false) {
     forecast1,
     forecast2,
     teachers,
+    rvf,
     dc: dcEquivalent(teachers, assumptions.slice(0, 4)),
     annuity: annuityEquivalent(teachers, [assumptions[0] ?? "", ...assumptions.slice(4)]),
     isaIncome,

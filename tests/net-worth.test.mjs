@@ -208,3 +208,47 @@ test("oldest update ignores closed holdings and zero balances but includes resid
   s.quality.investments.get("EQ01").success = "";
   assert.equal(netWorth(s, "Alex").update, "Update date unavailable");
 });
+
+test("RVF increases only the owner's and family net worth and pension wealth", () => {
+  const s = sample();
+  s.income = ["Alex", "Robin", "", "", "", "", "4321.25"];
+  for (const owner of ["", "Robin", "Alex", "Sam"]) {
+    const before = netWorth({ ...s, income: undefined }, owner);
+    const after = netWorth(s, owner);
+    const benefit = owner === "" || owner === "Robin" ? 86425 : 0;
+    assert.equal(after.assets.total, before.assets.total + benefit);
+    assert.equal(after.wealth.total, after.assets.total);
+    assert.equal(after.assets.parts.find((p) => p.name === "Teachers’ pension*")?.value ?? 0, benefit);
+    const pension = (result) => result.wealth.parts.find((p) => p.name === "Pension wealth")?.value ?? 0;
+    assert.equal(pension(after), pension(before) + benefit);
+    assert.deepEqual(after.liquid, before.liquid);
+    assert.deepEqual(after.invested, before.invested);
+    assert.equal(after.update, before.update);
+  }
+  const original = netWorth(s);
+  s.income.push("3", "0.5", "4", "23", "1.6", "30", "4", "5", "1.5");
+  assert.deepEqual(netWorth(s), original);
+  s.income[1] = "Sam";
+  assert.equal(netWorth(s, "Sam").rvf, 86425);
+  assert.equal(netWorth(s, "Robin").rvf, undefined);
+});
+
+test("missing or invalid RVF inputs preserve other assets and distinguish zero", () => {
+  const s = sample();
+  for (const amount of ["", "-12", "bad", "10000000000000"]) {
+    s.income = ["Alex", "Robin", "", "", "", "", amount];
+    assert.equal(netWorth(s).assets.total, 344849.5);
+    assert.equal(netWorth(s).rvf, null);
+    assert.equal(netWorth(s, "Robin").rvf, null);
+    assert.equal(netWorth(s, "Alex").rvf, undefined);
+  }
+  s.income[6] = "0";
+  assert.equal(netWorth(s).rvf, 0);
+  assert.equal(netWorth(s).assets.parts.length, 4);
+  s.income[6] = "123";
+  for (const owner of ["", "Alex", "Unknown"]) {
+    s.income[1] = owner;
+    assert.equal(netWorth(s).rvf, null);
+    assert.equal(netWorth(s).assets.total, 344849.5);
+  }
+});

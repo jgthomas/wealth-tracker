@@ -203,12 +203,20 @@ test("Worker Income uses Sheets figures, reloads the selected stream and masks e
   await page.route("**/api/portfolio", (route) => route.fulfill({ json: rows }));
   await page.goto(info.config.metadata.worker);
   const click = (name) => page.getByRole("button", { name, exact: true }).click();
-  await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#total")).toHaveText("£464,849.50");
+  await expect(page.locator("#total-label")).toHaveText("Total net worth*");
+  await expect(page.locator("#cash-panel tbody tr").filter({ hasText: "Teachers’ pension*" })).toContainText(
+    "£120,000.00",
+  );
+  await page.locator(".rvf-note button").click();
+  await expect(page.locator(".rvf")).toContainText("Used in net worth for Robin and Family.");
+  await click("Assets");
   await expect(page.locator("#import")).toHaveCount(0);
   await click("Equity");
   await click("Alex");
   await click("Income");
   await expect(page.locator("#price-refresh")).toContainText("Google Sheets");
+  await page.locator("#streams").getByText("Total").click();
   await expect(page.locator(".hero strong")).toHaveText(["£1,506.80", "£11,506.80"]);
   await click("Teachers’");
   await expect(page.locator("h1")).toHaveText("Teachers’ pension");
@@ -238,10 +246,12 @@ test("Worker never substitutes sample income when Sheets settings are missing", 
   await page.route("**/api/portfolio", (route) => route.fulfill({ json: rows }));
   await page.goto(info.config.metadata.worker);
   await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#counts")).toContainText("Teachers’ pension excluded");
   await page.getByRole("button", { name: "Income", exact: true }).click();
   await expect(page.locator("#total")).toHaveText("Unavailable");
   await expect(page.locator("#counts")).toContainText("Income columns missing");
   await expect(page.locator(".income-chart")).toHaveCount(0);
   await page.getByRole("button", { name: "Assets", exact: true }).click();
   await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#counts")).toContainText("Teachers’ pension excluded");
 });

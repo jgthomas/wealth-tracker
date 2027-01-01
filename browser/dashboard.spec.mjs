@@ -128,22 +128,35 @@ test("sample net worth follows the owner with all five tabs visible on mobile", 
     await page.setViewportSize({ width, height: 700 });
     for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 });
   }
-  await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#total")).toHaveText("£444,849.50");
   await expect(page.locator("#price-refresh")).toHaveText("Oldest update · Cash · 21 Dec 2026");
   const breakdown = page.locator("#cash-panel section").first();
-  await expect(breakdown.locator("tfoot td")).toHaveText(["100%", "£344,849.50"]);
-  await expect(breakdown.locator(".ring")).toHaveText("4Assets");
-  await expect(breakdown.locator("tbody td:first-of-type")).toHaveText(["69.6%", "15.0%", "13.0%", "2.3%"]);
-  await expect(breakdown.locator("tbody th")).toHaveText(["House", "Equity", "Cash", "Crypto"]);
+  await expect(breakdown.locator("tfoot td")).toHaveText(["100%", "£444,849.50"]);
+  await expect(breakdown.locator(".ring")).toHaveText("5Assets");
+  await expect(breakdown.locator("tbody td:first-of-type")).toHaveText([
+    "54.0%",
+    "22.5%",
+    "11.7%",
+    "10.1%",
+    "1.8%",
+  ]);
+  await expect(breakdown.locator("tbody th")).toHaveText([
+    "House",
+    "Meadow pension*",
+    "Equity",
+    "Cash",
+    "Crypto",
+  ]);
   await expect(breakdown.locator("tbody td:last-child")).toHaveText([
     "£240,000.00",
+    "£100,000.00",
     total,
     "£45,000.00",
     "£7,975.00",
   ]);
   for (const [person, amount] of [
     ["Alex", "£210,045.00"],
-    ["Robin", "£131,132.50"],
+    ["Robin", "£231,132.50"],
     ["Sam", "£3,672.00"],
   ]) {
     await page.locator("#owners").getByText(person).click();
@@ -162,7 +175,7 @@ test("local CSV updates family and individual net worth", async ({ page }) => {
   rows[0][rows[0].indexOf("Home equity GBP") + 1] = "250000";
   rows[1][rows[0].indexOf("Home equity date")] = "2026-12-01";
   await page.goto("/");
-  await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#total")).toHaveText("£444,849.50");
   await page.locator("#file").setInputFiles({
     name: "Current.csv",
     mimeType: "text/csv",
@@ -223,10 +236,10 @@ test("wealth breakdown reconciles pension, financial and property wealth by owne
   await card.getByText("Wealth breakdown").click();
   await expect(card.locator("tbody th")).toHaveText([
     "Property wealth",
-    "Financial wealth",
     "Pension wealth",
+    "Financial wealth",
   ]);
-  await expect(card.locator("tbody td:last-child")).toHaveText(["£240,000.00", "£70,567.00", "£34,282.50"]);
+  await expect(card.locator("tbody td:last-child")).toHaveText(["£240,000.00", "£134,282.50", "£70,567.00"]);
   expect(await page.locator("html").evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(320);
   for (const person of ["Family", "Alex", "Robin", "Sam"]) {
     await page.locator("#owners").getByText(person).click();
@@ -263,12 +276,12 @@ test("collapsed totals follow owner, expansion and privacy on mobile", async ({ 
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/");
   const totals = page.locator(".asset-card summary strong:visible");
-  await expect(totals).toHaveText(["£344,849.50", "£70,567.00", "£59,849.50"]);
+  await expect(totals).toHaveText(["£444,849.50", "£70,567.00", "£59,849.50"]);
   expect(await page.locator("html").evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(320);
   await page.locator("details.liquid summary").click();
-  await expect(totals).toHaveText(["£344,849.50", "£59,849.50"]);
+  await expect(totals).toHaveText(["£444,849.50", "£59,849.50"]);
   await page.locator("#owners").getByText("Robin").click();
-  await expect(totals).toHaveText(["£131,132.50", "£11,132.50"]);
+  await expect(totals).toHaveText(["£231,132.50", "£11,132.50"]);
   await page.locator("#privacy").click();
   await expect(totals).toHaveText(["••••••", "••••••"]);
 });

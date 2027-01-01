@@ -1,3 +1,4 @@
+import { pensionValuation } from "./income.ts";
 import {
   accountSplit,
   cashForOwner,
@@ -49,7 +50,7 @@ function oldestUpdate(assets: { name: string; updated?: string | null }[]) {
   return "Oldest update · " + oldest.name + " · " + oldest.display;
 }
 
-export function netWorth(snapshot: Snapshot, owner = "") {
+export function netWorth(snapshot: Snapshot, owner = "", sample = false) {
   const { total: equity, rows } = portfolio(snapshot.rows, owner);
   const accounts = cashForOwner(snapshot.cash, owner).filter((account) => account.value > 0);
   const cash = cashTotal(accounts);
@@ -74,7 +75,10 @@ export function netWorth(snapshot: Snapshot, owner = "") {
     ...tokens.map((token) => ({ name: "Crypto", updated: token.stamp })),
     ...(house ? [{ name: "House", updated: snapshot.house?.date }] : []),
   ]);
+  const db = pensionValuation(snapshot, sample);
+  const rvf = !owner || owner === db.second ? db.value : undefined;
   const assets = breakdown([
+    { name: sample ? "Meadow pension*" : "Teachers’ pension*", value: rvf ?? 0, colour: "#cc5083" },
     { name: "Equity", value: equity, colour: "#497adb" },
     { name: "Cash", value: cash, colour: "#16a489" },
     { name: "House", value: house, colour: "#9062cb" },
@@ -92,10 +96,10 @@ export function netWorth(snapshot: Snapshot, owner = "") {
     assets.parts.filter((asset) => asset.name === "Equity" || asset.name === "Crypto"),
   );
   const wealth = breakdown([
-    { name: "Pension wealth", value: pension, colour: "#497adb" },
+    { name: "Pension wealth", value: pension + (rvf ?? 0), colour: "#497adb" },
     { name: "Financial wealth", value: liquid.total + other, colour: "#16a489" },
     { name: "Property wealth", value: house, colour: "#9062cb" },
   ]);
   if (![assets, liquid, invested, wealth].every((group) => Number.isFinite(group.total))) return null;
-  return { assets, liquid, invested, wealth, update };
+  return { assets, liquid, invested, wealth, update, rvf };
 }

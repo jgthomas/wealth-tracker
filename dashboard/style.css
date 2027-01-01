@@ -1029,3 +1029,5 @@ header #streams { width:auto; height:60px; justify-content:flex-start; gap:19px;
 [data-theme="dark"] #cash-panel .valuation tr:last-child { color:var(--tab-dark) }
 
 .private-pension-note { color:var(--muted); line-height:1.55; margin:0 0 18px }
+.rvf-note { font-size:14px; line-height:1.5; color:var(--muted); margin:16px 0 0 }
+.rvf-note button { padding:0; border:none; background:transparent; font:inherit; color:inherit; text-decoration:underline }

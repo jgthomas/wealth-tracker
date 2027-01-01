@@ -1,3 +1,4 @@
+import { relevantValuationFactor } from "../income.ts";
 import { $, escape, money, hidden, formatDate, icons } from "./display.ts";
 import { allocationRing, categoryColour } from "./charts.ts";
 import { cryptoForOwner, cashCoverage, cashForOwner, cashTotal, houseEquity, percent } from "../portfolio.ts";
@@ -172,8 +173,14 @@ export function renderHouse({ house }: Snapshot, owner: string) {
   icons();
 }
 
-export function renderNetWorth(snapshot: Snapshot, owner: string, panel: HTMLElement) {
-  const result = netWorth(snapshot, owner);
+export function renderNetWorth(
+  snapshot: Snapshot,
+  owner: string,
+  panel: HTMLElement,
+  sample: boolean,
+  showPension: () => void,
+) {
+  const result = netWorth(snapshot, owner, sample);
   $("h1").textContent = owner ? owner + "’s net worth" : "Family net worth";
   const status = $("#price-refresh");
   status.hidden = false;
@@ -190,7 +197,13 @@ export function renderNetWorth(snapshot: Snapshot, owner: string, panel: HTMLEle
     return;
   }
 
-  const { assets, liquid, invested, wealth, update } = result;
+  const { assets, liquid, invested, wealth, update, rvf } = result;
+  const name = sample ? "Meadow" : "Teachers’";
+  if (rvf) $("#total-label").textContent = "Total net worth*";
+  if (rvf === null) $("#counts").textContent = name + " pension excluded · Valuation unavailable";
+  const footnote = rvf
+    ? `<p class="rvf-note">* Estimated at ${relevantValuationFactor}× the accrued annual pension. This amount cannot be withdrawn as a lump sum. <button type="button">View ${name} pension valuation</button></p>`
+    : "";
   $("#total").textContent = money(assets.total);
   status.textContent = update;
   function card(id: string, title: string, group: Breakdown, note?: string) {
@@ -201,11 +214,12 @@ export function renderNetWorth(snapshot: Snapshot, owner: string, panel: HTMLEle
       ${assetChart(group)}
     </details></section>`;
   }
-  panel.innerHTML = `<section><h2>Asset breakdown</h2>${assetChart(assets)}</section>
+  panel.innerHTML = `<section><h2>Asset breakdown</h2>${assetChart(assets)}${footnote}</section>
     <button type="button" id="toggle-asset-cards"></button>
     ${card("wealth", "Wealth breakdown", wealth)}
     ${card("liquid", "Liquid assets", liquid, "Excludes pensions and home equity")}
     ${card("investments", "Investments", invested, "Excludes cash and home equity")}`;
+  panel.querySelector(".rvf-note button")?.addEventListener("click", showPension);
   const toggle = $("#toggle-asset-cards");
   const cards = Array.from(panel.querySelectorAll<HTMLDetailsElement>("details.asset-card"));
   const allOpen = () => cards.every((card) => card.open);

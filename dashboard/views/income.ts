@@ -1,5 +1,5 @@
 import type { Snapshot } from "../../shared/types.ts";
-import { incomeEstimate, relevantValuationFactor, rvfValuation } from "../income.ts";
+import { incomeEstimate, relevantValuationFactor } from "../income.ts";
 import { $, cloudflare, drawWave, escape, icons, money } from "./display.ts";
 
 const fictional = { DC: "Meridian", Teachers: "Meadow", State: "Beacon" };
@@ -186,10 +186,11 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
   }
   if (isTeachers) {
     panel.hidden = false;
-    const value = rvfValuation(teachers);
+    const value = data.rvf;
     const { dc, annuity } = data;
     const percent = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 6 });
     panel.innerHTML = `<section class="valuation rvf"><h2>Relevant Valuation Factor (RVF)</h2>
+      <p><strong>${value === null ? "Excluded from net worth. Check the pension owner and annual amount in Income." : "Used in net worth for " + escape(second) + " and Family."}</strong></p>
       <p>We multiply the annual pension already earned by the default factor of ${relevantValuationFactor} in
       <a href="https://www.legislation.gov.uk/ukpga/2004/12/section/276" target="_blank" rel="noopener noreferrer">section 276 of the Finance Act 2004</a>, with no lump sum added.</p>
       <table><tbody>
