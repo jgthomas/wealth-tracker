@@ -66,8 +66,14 @@ function chart(data: Income, includeBenefits: boolean, sample: boolean) {
 const display = (value: number | null) => (value === null ? "Unavailable" : money(value));
 const monthly = (value: number | null) =>
   value === null ? "Enter the annual amount in Income" : money(value / 12) + " / month";
-const forecast = (value: number | null) =>
-  "Forecast at 68 · " + (value === null ? "Not entered" : money(value) + " / year");
+function forecast(owner: string, value: number | null, theme: string) {
+  const card = document.createElement("section");
+  card.className = "state-forecast";
+  card.dataset.portfolio = theme;
+  card.innerHTML = `<h2>${escape(owner)} · Forecast at 68</h2>
+    <strong>${value === null ? "Not entered" : money(value) + " / year"}</strong>`;
+  return card;
+}
 
 function renderStages(data: Income, panel: HTMLElement, sample: boolean) {
   const { combined: dc, totals, rate } = data;
@@ -228,14 +234,13 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
       </section>`;
   }
   if (isState) {
-    counts.textContent += "\n" + forecast(forecast1);
     const card = document.createElement("section");
     card.className = "hero";
     card.id = "second-income";
     card.dataset.portfolio = "racing-green";
     card.innerHTML = `<canvas aria-hidden="true"></canvas><div class="line">${escape(second)} · Accrued annual income</div>
-      <strong>${display(state2)}</strong><div>${monthly(state2)}<br>${forecast(forecast2)}</div>`;
-    $(".hero").after(card);
+      <strong>${display(state2)}</strong><div>${monthly(state2)}</div>`;
+    $(".hero").after(forecast(first, forecast1, "blue"), card, forecast(second, forecast2, "racing-green"));
     drawWave(card.querySelector("canvas")!);
   }
   drawWave();

@@ -90,7 +90,7 @@ function render() {
   streams.hidden = !income;
   sections.hidden = ownerNav.hidden = income;
   document
-    .querySelectorAll("#second-income, #income-assumptions, .income-heading")
+    .querySelectorAll("#second-income, .state-forecast, #income-assumptions, .income-heading")
     .forEach((el) => el.remove());
   if (income) return renderIncome(currentSnapshot, stream, cashPanel, sample);
   const { rows: allRows, cash, house, crypto: cryptoBalance } = currentSnapshot;

@@ -183,8 +183,12 @@ test("imported Income uses accrued amounts, separate forecasts and owner-specifi
   await expect(page.locator(".dc-equivalent td").last()).toHaveText("Unavailable");
   await expect(page.locator(".annuity-equivalent td").last()).toHaveText("Unavailable");
   await click("State");
-  await expect(page.locator("#counts")).toContainText("£2,000.00");
-  await expect(page.locator("#second-income")).toContainText("£4,000.00");
+  await expect(page.locator(".hero + .state-forecast strong")).toHaveText([
+    "£2,000.00 / year",
+    "£4,000.00 / year",
+  ]);
+  await expect(page.locator(".state-forecast").first()).toHaveAttribute("data-portfolio", "blue");
+  await expect(page.locator(".state-forecast").last()).toHaveAttribute("data-portfolio", "racing-green");
   await page.locator("#privacy").click();
   await expect(page.locator("#overview")).not.toContainText("£");
 });
@@ -219,9 +223,9 @@ test("Worker Income uses Sheets figures, reloads the selected stream and masks e
   for (const stream of ["Teachers’", "ISA", "Private", "State", "Total"]) {
     await click(stream);
     await expect(page.locator("#total")).toHaveText("••••••");
-    await expect(page.locator("#counts, #cash-panel, #second-income").filter({ hasText: "£" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.locator("#counts, #cash-panel, #second-income, .state-forecast").filter({ hasText: "£" }),
+    ).toHaveCount(0);
     await expect(page.locator('.income-bar [title*="£"]')).toHaveCount(0);
   }
   await click("Assets");

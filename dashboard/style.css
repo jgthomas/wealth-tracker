@@ -21,22 +21,22 @@
   --tab: #743b91;
   --tab-dark: #d9afff;
 }
-.hero:has(+ #second-income),
-:is(:root, .hero)[data-portfolio="blue"] {
+.hero:has(+ .state-forecast),
+:is(:root, .hero, .state-forecast)[data-portfolio="blue"] {
   --hero-start: #0e254c;
   --hero-end: #164f94;
   --wave: #78caff;
   --tab: #175ca9;
   --tab-dark: #83c4ff;
 }
-:is(:root, .hero)[data-portfolio="pink"] {
+:is(:root, .hero, .state-forecast)[data-portfolio="pink"] {
   --hero-start: #45132e;
   --hero-end: #952554;
   --wave: #ff9ace;
   --tab: #ad245f;
   --tab-dark: #ffa2cc;
 }
-:is(:root, .hero)[data-portfolio="racing-green"] {
+:is(:root, .hero, .state-forecast)[data-portfolio="racing-green"] {
   --hero-start: #042e21;
   --hero-end: #00543a;
   --wave: #80e6a5;
@@ -979,6 +979,8 @@ header :is(#owners,#streams,#sections)[hidden] { display:none }
 html:has(#areas) { scrollbar-gutter:stable }
 header #streams { width:auto; height:60px; justify-content:flex-start; gap:19px; order:0 }
 #second-income { margin-top:20px }
+.state-forecast { margin-top:14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px }
+.state-forecast strong { font-size:18px }
 :is(#second-income,.income-stage) { font-size:14px }
 :is(#second-income,.income-stage) .line { min-height:28px; font-size:15px }
 :is(#second-income,.income-stage) strong { display:block; font-size:clamp(34px,5vw,52px); letter-spacing:-2px; line-height:1.32; margin:3px 0 14px; font-weight:600 }
