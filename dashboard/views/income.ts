@@ -102,7 +102,13 @@ function renderStages(data: Income, panel: HTMLElement, sample: boolean) {
   drawWave(panel.querySelector("canvas")!);
 }
 
-export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElement, sample: boolean) {
+export function renderIncome(
+  snapshot: Snapshot,
+  stream: string,
+  panel: HTMLElement,
+  sample: boolean,
+  includeTeachers: boolean,
+) {
   const data = incomeEstimate(snapshot, sample);
   const overview = stream === "Overview";
   const isIsa = stream === "ISA";
@@ -190,7 +196,7 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
     const { dc, annuity } = data;
     const percent = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 6 });
     panel.innerHTML = `<section class="valuation rvf"><h2>Relevant Valuation Factor (RVF)</h2>
-      <p><strong>${value === null ? "Excluded from net worth. Check the pension owner and annual amount in Income." : "Used in net worth for " + escape(second) + " and Family."}</strong></p>
+      <p><strong>${value === null ? "Excluded from net worth. Check the pension owner and annual amount in Income." : !includeTeachers ? "Excluded from net worth. Switch it back on under Assets → Total." : "Used in net worth for " + escape(second) + " and Family."}</strong></p>
       <p>We multiply the annual pension already earned by the default factor of ${relevantValuationFactor} in
       <a href="https://www.legislation.gov.uk/ukpga/2004/12/section/276" target="_blank" rel="noopener noreferrer">section 276 of the Finance Act 2004</a>, with no lump sum added.</p>
       <table><tbody>

@@ -1031,3 +1031,8 @@ header #streams { width:auto; height:60px; justify-content:flex-start; gap:19px;
 .private-pension-note { color:var(--muted); line-height:1.55; margin:0 0 18px }
 .rvf-note { font-size:14px; line-height:1.5; color:var(--muted); margin:16px 0 0 }
 .rvf-note button { padding:0; border:none; background:transparent; font:inherit; color:inherit; text-decoration:underline }
+.pension-switch { display:inline-flex; align-items:center; gap:9px; cursor:pointer; min-height:28px }
+.pension-switch input { appearance:none; cursor:pointer; margin:0; width:34px; height:20px; padding:2px; border:1px solid white; border-radius:20px; background:transparent }
+.pension-switch input::before { content:""; display:block; width:14px; height:14px; background:white; border-radius:50% }
+.pension-switch input:checked { background:white }
+.pension-switch input:checked::before { background:var(--hero-end); transform:translateX(14px) }

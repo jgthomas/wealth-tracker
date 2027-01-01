@@ -252,3 +252,15 @@ test("missing or invalid RVF inputs preserve other assets and distinguish zero",
     assert.equal(netWorth(s).assets.total, 344849.5);
   }
 });
+
+test("excluding the pension restores all four original breakdowns and leaves the valuation available", () => {
+  const s = sample();
+  for (const owner of ["", "Robin", "Alex", "Sam"]) {
+    const off = netWorth(s, owner, true, false);
+    const baseline = netWorth(s, owner);
+    for (const key of ["assets", "wealth", "liquid", "invested", "update"])
+      assert.deepEqual(off[key], baseline[key]);
+    assert.equal(off.includedRvf, 0);
+    assert.equal(off.rvf, netWorth(s, owner, true).rvf);
+  }
+});

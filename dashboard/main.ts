@@ -52,6 +52,7 @@ $("main").append(cashPanel);
 
 let income = false;
 let stream = "Overview";
+let includeTeachers = true;
 const streams = document.createElement("nav");
 function setupNavigation() {
   streams.id = "streams";
@@ -92,7 +93,7 @@ function render() {
   document
     .querySelectorAll("#second-income, .state-forecast, #income-assumptions, .income-heading")
     .forEach((el) => el.remove());
-  if (income) return renderIncome(currentSnapshot, stream, cashPanel, sample);
+  if (income) return renderIncome(currentSnapshot, stream, cashPanel, sample, includeTeachers);
   const { rows: allRows, cash, house, crypto: cryptoBalance } = currentSnapshot;
   const available = new Set(["Net Worth", "Investments"]);
   if (cash.length || currentSnapshot?.quality?.pending.some((p) => p.name === "Cash")) available.add("Cash");
@@ -142,12 +143,24 @@ function render() {
   addTab("Family", "");
   for (const person of owners) addTab(person, person);
   if (section === "Net Worth")
-    return renderNetWorth(currentSnapshot, owner, cashPanel, sample, () => {
-      income = true;
-      stream = "Teachers";
-      window.scrollTo(0, 0);
-      render();
-    });
+    return renderNetWorth(
+      currentSnapshot,
+      owner,
+      cashPanel,
+      sample,
+      includeTeachers,
+      (checked) => {
+        includeTeachers = checked;
+        render();
+        document.getElementById("include-teachers")?.focus({ preventScroll: true });
+      },
+      () => {
+        income = true;
+        stream = "Teachers";
+        window.scrollTo(0, 0);
+        render();
+      },
+    );
   if (section === "House") return renderHouse(currentSnapshot, owner);
   if (section === "Cash") return renderCash(currentSnapshot, owner, cashPanel);
   if (section === "Crypto") return renderCrypto(currentSnapshot, owner, cashPanel, !source && !cloudflare);

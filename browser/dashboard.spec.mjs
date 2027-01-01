@@ -349,3 +349,28 @@ test("Total groups retained quote warnings and pending edits by asset and keeps 
   await expect(note).toContainText("Finish row 4");
   await expect(page.locator("#price-refresh")).toContainText("29 Dec 2026");
 });
+
+test("pension switch is shared across Family and the pension owner", async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.getByRole("switch", { name: "Include Meadow pension" });
+  const owner = (name) => page.locator("#owners").getByText(name).click();
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#cash-panel")).not.toContainText("Meadow pension");
+  await expect(page.locator("#cash-panel .ring").first()).toHaveText("4Assets");
+  await expect(page.locator(".wealth summary strong")).toHaveText("£344,849.50");
+  await owner("Alex");
+  await expect(toggle).toHaveCount(0);
+  await owner("Robin");
+  await expect(toggle).not.toBeChecked();
+  await expect(page.locator("#total")).toHaveText("£131,132.50");
+  await page.locator("#areas").getByText("Income").click();
+  await page.locator("#streams").getByText("Meadow").click();
+  await expect(page.locator(".rvf")).toContainText("Excluded from net worth");
+  await page.locator("#areas").getByText("Assets").click();
+  await toggle.click();
+  await owner("Family");
+  await expect(toggle).toBeChecked();
+  await expect(page.locator("#total")).toHaveText("£444,849.50");
+});

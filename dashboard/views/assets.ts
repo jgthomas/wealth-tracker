@@ -178,9 +178,11 @@ export function renderNetWorth(
   owner: string,
   panel: HTMLElement,
   sample: boolean,
+  includeTeachers: boolean,
+  setIncludeTeachers: (checked: boolean) => void,
   showPension: () => void,
 ) {
-  const result = netWorth(snapshot, owner, sample);
+  const result = netWorth(snapshot, owner, sample, includeTeachers);
   $("h1").textContent = owner ? owner + "’s net worth" : "Family net worth";
   const status = $("#price-refresh");
   status.hidden = false;
@@ -197,11 +199,23 @@ export function renderNetWorth(
     return;
   }
 
-  const { assets, liquid, invested, wealth, update, rvf } = result;
+  const { assets, liquid, invested, wealth, update, rvf, includedRvf } = result;
   const name = sample ? "Meadow" : "Teachers’";
-  if (rvf) $("#total-label").textContent = "Total net worth*";
+  if (rvf) {
+    const label = document.createElement("label");
+    label.className = "pension-switch";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.id = "include-teachers";
+    input.setAttribute("role", "switch");
+    input.checked = includeTeachers;
+    input.onchange = () => setIncludeTeachers(input.checked);
+    label.append(input, "Include " + name + " pension");
+    $("#counts").append(label);
+  }
+  if (includedRvf) $("#total-label").textContent = "Total net worth*";
   if (rvf === null) $("#counts").textContent = name + " pension excluded · Valuation unavailable";
-  const footnote = rvf
+  const footnote = includedRvf
     ? `<p class="rvf-note">* Estimated at ${relevantValuationFactor}× the accrued annual pension. This amount cannot be withdrawn as a lump sum. <button type="button">View ${name} pension valuation</button></p>`
     : "";
   $("#total").textContent = money(assets.total);
