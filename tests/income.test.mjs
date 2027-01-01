@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dcEquivalent, incomeEstimate, rvfValuation } from "../dashboard/income.ts";
+import { annuityEquivalent, dcEquivalent, incomeEstimate, rvfValuation } from "../dashboard/income.ts";
 import { appsScript } from "./apps-script.mjs";
-import { incomeHeaders, scenarioHeaders } from "../shared/current.ts";
+import { incomeHeaders, scenarioHeaders, annuityHeaders } from "../shared/current.ts";
 
 const income = ["Alex", "Robin", "100", "", "200", "", "300", "3", "0.5", "4"];
 const rows = [
@@ -50,8 +50,9 @@ test("Income setup writes a live CSV extension and preserves existing inputs on 
     setFrozenRows() {},
     getRangeList: () => chain,
     getRange: (ref, c) => ({
-      isBlank: () => !values.has("A8:D8"),
-      getValue: () => values.get(ref === 1 ? "A1:D1" : ref === 8 ? "A8:D8" : "A5:C5")[0][c - 1],
+      isBlank: () => !values.has(ref === "A11:B12" ? "A11:B11" : "A8:D8"),
+      getValue: () =>
+        values.get(ref === 11 ? "A11:B11" : ref === 1 ? "A1:D1" : ref === 8 ? "A8:D8" : "A5:C5")[0][c - 1],
       setValues: (v) => values.set(ref, structuredClone(v)),
       setNote: () => chain,
       setNumberFormat: () => chain,
@@ -62,9 +63,9 @@ test("Income setup writes a live CSV extension and preserves existing inputs on 
   const blocks = {};
   const output = {
     getMaxColumns: () => 49,
-    insertColumnsAfter: (at, n) => assert.deepEqual([at, n], [49, 14]),
+    insertColumnsAfter: (at, n) => assert.deepEqual([at, n], [49, 16]),
     getRange: (ref) =>
-      ["AX1:BG2", "BH1:BK2"].includes(ref)
+      ["AX1:BG2", "BH1:BK2", "BL1:BM2"].includes(ref)
         ? {
             isBlank: () => !blocks[ref],
             getCell: (_, c) => ({ getValue: () => blocks[ref][0][c - 1] }),
@@ -81,6 +82,13 @@ test("Income setup writes a live CSV extension and preserves existing inputs on 
     [2, "Robin"],
   ];
   ctx.setupIncome();
+  assert.deepEqual(values.get("A12:B12"), [[0.05, 0.015]]);
+  assert.deepEqual(blocks["BL1:BM2"][0], annuityHeaders);
+  assert.deepEqual(
+    blocks["BL1:BM2"][1],
+    ["A12", "B12"].map((cell) => `=IF(ISNUMBER(Income!${cell}),Income!${cell}*100,"")`),
+  );
+  values.set("A12:B12", [[0.06, 0.01]]);
   const block = blocks["AX1:BG2"];
   const extra = blocks["BH1:BK2"];
   assert.deepEqual(extra[0], scenarioHeaders);
@@ -101,6 +109,10 @@ test("Income setup writes a live CSV extension and preserves existing inputs on 
   ctx.setupIncome();
   assert.deepEqual(values.get("A6:C6"), [[0.02, 0.01, 5]]);
   assert.deepEqual(values.get("A9:D9"), [[15, 0, 0.2, 0.05]]);
+  assert.deepEqual(values.get("A12:B12"), [[0.06, 0.01]]);
+  blocks["BL1:BM2"][0][0] = "Other";
+  assert.throws(() => ctx.setupIncome(), /BL1:BM2 contains other data/);
+  blocks["BL1:BM2"][0][0] = annuityHeaders[0];
   blocks["AX1:BG2"][0][0] = "Other";
   assert.throws(() => ctx.setupIncome(), /contains other data/);
 });
@@ -159,4 +171,33 @@ test("DC scenario supports negative real growth and independent changes to all f
   const result = dcEquivalent(4321.25, ["12", "-1.25", "25", "3.5"]);
   const firstWithdrawal = result.today * 0.9875 ** 12 * 0.75 * 0.035;
   assert.equal(firstWithdrawal.toFixed(2), "4321.25");
+});
+
+test("annuity discounts the purchase cost in real terms using only the shared pension and years", () => {
+  const settings = ["23", "5", "1.5"];
+  const estimate = annuityEquivalent(5000, settings);
+  assert.equal(estimate.purchase, 100000);
+  assert.equal(estimate.today.toFixed(2), "71003.71");
+  assert.equal(estimate.multiple.toFixed(1), "14.2");
+  assert.equal(annuityEquivalent(0, settings).today, 0);
+  assert.equal(annuityEquivalent(null, settings).today, null);
+  assert.equal(annuityEquivalent(100, ["0", "4", "2"]).today, 2500);
+  assert.equal(annuityEquivalent(100, ["1", "5", "-20"]).today.toFixed(2), "2500.00");
+  for (const invalid of [
+    [],
+    ["1", "0", "0"],
+    ["1", "5", "-100"],
+    ["", "5", "1"],
+    ["0.5", "5", "1"],
+    ["1", "5", "#REF!"],
+    ["1", "101", "0"],
+    ["1", "5", "101"],
+  ])
+    assert.equal(annuityEquivalent(100, invalid), null);
+  const fields = [...income, "1", "", "", "", "5", "2"];
+  const data = incomeEstimate({ income: fields, rows });
+  assert.equal(data.dc, null);
+  assert.equal(data.annuity.today.toFixed(2), "5882.35");
+  assert.equal(incomeEstimate({ income: fields.with(10, "0"), rows }).annuity.today, 6000);
+  assert.equal(data.totals.annual, 1000);
 });

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import Papa from "papaparse";
-import { scenarioHeaders, incomeHeaders, column } from "../shared/current.ts";
+import { annuityHeaders, scenarioHeaders, incomeHeaders, column } from "../shared/current.ts";
 import { test, expect } from "@playwright/test";
 
 test("local income uses the DC owner equity total and remembers the asset selection", async ({ page }) => {
@@ -57,6 +57,15 @@ test("local income uses the DC owner equity total and remembers the asset select
   await expect(page.locator(".rvf td")).toHaveText(["£5,000.00", "× 20", "£100,000.00"]);
   await expect(page.locator(".dc-equivalent td").last()).toHaveText("£123,952.90");
   await expect(page.locator("#total")).toHaveText("£5,000.00");
+  await expect(page.locator(".annuity-equivalent td")).toHaveText([
+    "£5,000.00",
+    "23",
+    "5%",
+    "1.5%",
+    "£100,000.00",
+    "× 14.2",
+    "£71,003.71",
+  ]);
   await click("Beacon");
   await expect(page.locator(".hero strong")).toHaveText(["£11,200.00", "£9,600.00"]);
   await page.locator("#privacy").click();
@@ -132,10 +141,16 @@ test("imported Income uses accrued amounts, separate forecasts and owner-specifi
   rows[1].push("10", "0", "20", "5");
   await upload();
   await expect(page.locator(".dc-equivalent td").last()).toHaveText("£125,000.00");
+  await expect(page.locator(".annuity-equivalent")).toContainText("A12:B12");
+  rows[0].push(...annuityHeaders);
+  rows[1].push("4", "0");
+  await upload();
+  await expect(page.locator(".annuity-equivalent td").last()).toHaveText("£125,000.00");
   rows[1][column.end + 6] = "";
   await upload();
   await expect(page.locator(".rvf td").last()).toHaveText("Unavailable");
   await expect(page.locator(".dc-equivalent td").last()).toHaveText("Unavailable");
+  await expect(page.locator(".annuity-equivalent td").last()).toHaveText("Unavailable");
   await click("State");
   await expect(page.locator("#counts")).toContainText("£2,000.00");
   await expect(page.locator("#second-income")).toContainText("£4,000.00");
@@ -148,8 +163,8 @@ test("Worker Income uses Sheets figures, reloads the selected stream and masks e
 }, info) => {
   const rows = Papa.parse(readFileSync("dashboard/public/sample.csv", "utf8"), { skipEmptyLines: true }).data;
   rows[0].length = rows[1].length = column.end;
-  rows[0].push(...incomeHeaders, ...scenarioHeaders);
-  rows[1].push("Alex", "Robin", 1000, 2000, 3000, 4000, 6000, 3, 0.5, 4, 10, 0, 20, 5);
+  rows[0].push(...incomeHeaders, ...scenarioHeaders, ...annuityHeaders);
+  rows[1].push("Alex", "Robin", 1000, 2000, 3000, 4000, 6000, 3, 0.5, 4, 10, 0, 20, 5, 4, 0);
   await page.route("**/api/portfolio", (route) => route.fulfill({ json: rows }));
   await page.goto(info.config.metadata.worker);
   const click = (name) => page.getByRole("button", { name, exact: true }).click();
@@ -167,6 +182,7 @@ test("Worker Income uses Sheets figures, reloads the selected stream and masks e
   await click("Reload");
   await expect(page.locator(".dc-equivalent td").last()).toHaveText("£160,000.00");
   await expect(page.locator(".rvf td").last()).toHaveText("£128,000.00");
+  await expect(page.locator(".annuity-equivalent td").last()).toHaveText("£160,000.00");
   await page.locator("#privacy").click();
   for (const stream of ["Teachers", "DC", "State", "Overview"]) {
     await click(stream);

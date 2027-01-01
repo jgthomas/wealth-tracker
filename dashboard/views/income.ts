@@ -136,7 +136,7 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
   $("#total").textContent = "Unavailable";
   $("#counts").textContent = snapshot.income
     ? "Check the owner names in Income."
-    : "Income columns missing. Check Current AX–BK.";
+    : "Income columns missing. Check Current AX–BM.";
   if (!data) {
     icons();
     drawWave();
@@ -168,7 +168,7 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
   if (isTeachers) {
     panel.hidden = false;
     const value = rvfValuation(teachers);
-    const { dc } = data;
+    const { dc, annuity } = data;
     const percent = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 6 });
     panel.innerHTML = `<section class="valuation rvf"><h2>Relevant Valuation Factor (RVF)</h2>
       <p>We multiply the annual pension already earned by the default factor of ${relevantValuationFactor} in
@@ -194,6 +194,23 @@ export function renderIncome(snapshot: Snapshot, stream: string, panel: HTMLElem
       </tbody></table>
       <p>This stress test targets the first year’s income. A DC pot cannot guarantee the same inflation-linked payments for life.</p>`
           : `<p>Check the four assumptions in Income A9:D9 and their values in Current BH2:BK2.</p>`
+      }
+      </section>
+      <section class="valuation annuity-equivalent"><h2>Annuity equivalent valuation</h2>
+      <p>How much would we need today to buy an inflation-linked lifetime annuity at retirement?
+      We estimate the purchase price using an assumed payout rate, then discount it back to today at a low-risk real rate.</p>
+      ${
+        annuity
+          ? `<table><tbody>
+        <tr><th>Annual pension</th><td>${display(teachers)}</td></tr>
+        <tr><th>Years to retirement</th><td>${annuity.years}</td></tr>
+        <tr><th>Annuity payout rate</th><td>${percent.format(annuity.payout)}</td></tr>
+        <tr><th>Annual real discount rate</th><td>${percent.format(annuity.discount)}</td></tr>
+        <tr><th>Cost at retirement in today’s money</th><td>${display(annuity.purchase)}</td></tr>
+        <tr><th>Annual pension multiple</th><td>× ${annuity.multiple.toFixed(1)}</td></tr>
+        <tr><th>Capital needed today</th><td>${display(annuity.today)}</td></tr>
+      </tbody></table>`
+          : `<p>Check the years in Income A9 and the annuity rates in A12:B12. Current should include columns BL and BM.</p>`
       }
       </section>`;
   }

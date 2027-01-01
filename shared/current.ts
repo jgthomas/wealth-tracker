@@ -89,7 +89,7 @@ export const column = {
 } as const;
 
 // Fixed read boundary. A contract test requires explicit review before widening it.
-export const currentRange = "Current!A:BK";
+export const currentRange = "Current!A:BM";
 
 // Income follows the quality block in both Sheets and CSV exports.
 export const incomeHeaders = [
@@ -111,3 +111,5 @@ export const scenarioHeaders = [
   "Market fall %",
   "Withdrawal %",
 ] as const;
+
+export const annuityHeaders = ["Annuity payout %", "Real discount rate %"] as const;

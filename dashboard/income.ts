@@ -6,20 +6,35 @@ export function rvfValuation(annual: number | null) {
   return annual === null ? null : annual * relevantValuationFactor;
 }
 
-export function dcEquivalent(annual: number | null, settings: string[]) {
-  if (settings.length !== 4 || settings.some((v) => !/^-?\d+(?:\.\d+)?$/.test(v.trim()))) return null;
-  const [years, growth, drawdown, withdrawal] = settings.map((v, i) => Number(v) / (i ? 100 : 1));
+function parseSettings(settings: string[], count: number) {
+  if (settings.length !== count || settings.some((v) => !/^-?\d+(?:\.\d+)?$/.test(v.trim()))) return null;
+  const values = settings.map((v, i) => Number(v) / (i ? 100 : 1));
+  const years = values[0];
+  return Number.isInteger(years) && years >= 0 && years <= 100 ? values : null;
+}
+
+export function annuityEquivalent(annual: number | null, settings: string[]) {
+  const parsed = parseSettings(settings, 3);
+  if (!parsed) return null;
+  const [years, payout, discount] = parsed;
+  if (payout <= 0 || payout > 1 || discount <= -1 || discount > 1) return null;
+  const multiple = 1 / (payout * (1 + discount) ** years);
+  const purchase = annual === null ? null : annual / payout;
+  const today = annual === null ? null : annual * multiple;
   if (
-    !Number.isInteger(years) ||
-    years < 0 ||
-    years > 100 ||
-    growth <= -1 ||
-    growth > 1 ||
-    drawdown < 0 ||
-    drawdown >= 1 ||
-    withdrawal <= 0 ||
-    withdrawal > 1
+    [multiple, purchase, today].some(
+      (value) => value !== null && !Number.isSafeInteger(Math.round(value * 100)),
+    )
   )
+    return null;
+  return { years, payout, discount, multiple, purchase, today };
+}
+
+export function dcEquivalent(annual: number | null, settings: string[]) {
+  const parsed = parseSettings(settings, 4);
+  if (!parsed) return null;
+  const [years, growth, drawdown, withdrawal] = parsed;
+  if (growth <= -1 || growth > 1 || drawdown < 0 || drawdown >= 1 || withdrawal <= 0 || withdrawal > 1)
     return null;
   const multiple = 1 / (withdrawal * (1 - drawdown) * (1 + growth) ** years);
   if (!Number.isSafeInteger(Math.round(multiple * (annual || 1) * 100))) return null;
@@ -41,6 +56,7 @@ export function incomeEstimate(snapshot: Snapshot, sample = false) {
   const [state1, forecast1, state2, forecast2, teachers, base, step, count] = sample
     ? [11200, 12500, 9600, 12100, 5000, 3, 0.5, 4]
     : Array.from({ length: 8 }, (_, i) => amount(fields?.[i + 2]));
+  const assumptions = sample ? ["23", "1.6", "30", "4", "5", "1.5"] : (fields?.slice(10) ?? []);
   const owner = first;
   const holdings = owner ? snapshot.rows.filter((row) => row.owner === owner) : [];
   const eligible = holdings.filter((row) => wrapperType(row) !== "Other");
@@ -91,7 +107,8 @@ export function incomeEstimate(snapshot: Snapshot, sample = false) {
     forecast1,
     forecast2,
     teachers,
-    dc: dcEquivalent(teachers, sample ? ["23", "1.6", "30", "4"] : (fields?.slice(10) ?? [])),
+    dc: dcEquivalent(teachers, assumptions.slice(0, 4)),
+    annuity: annuityEquivalent(teachers, [assumptions[0] ?? "", ...assumptions.slice(4)]),
     pot,
     rates,
     selected,

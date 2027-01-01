@@ -5,6 +5,7 @@ import {
   column,
   currentRange,
   incomeHeaders,
+  annuityHeaders,
   scenarioHeaders,
   cashHeaders,
   portfolioHeaders,
@@ -12,9 +13,12 @@ import {
 import { parseSnapshotRows } from "../dashboard/portfolio.ts";
 
 test("Current blocks fit the exact read-only Worker range", () => {
-  assert.equal(currentRange, "Current!A:BK");
+  assert.equal(currentRange, "Current!A:BM");
   assert.equal(column.end, 26 + 23);
-  assert.equal(column.end + incomeHeaders.length + scenarioHeaders.length, 2 * 26 + 11);
+  assert.equal(
+    column.end + incomeHeaders.length + scenarioHeaders.length + annuityHeaders.length,
+    2 * 26 + 13,
+  );
   assert.equal(column.expensesLabel, portfolioHeaders.length);
   assert.equal(column.owners + 2, column.crypto);
 });

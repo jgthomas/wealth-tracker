@@ -5,6 +5,7 @@ import {
   cryptoHeaders,
   incomeHeaders,
   scenarioHeaders,
+  annuityHeaders,
 } from "../shared/current.ts";
 import type { Holding, Snapshot, CashAccount, House, Token, CryptoRow } from "../shared/types.ts";
 type Valued = { value: number | null };
@@ -204,11 +205,16 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
   const house = parseHouse(summary, columns);
   const scenarioStart = column.end + incomeHeaders.length;
   const hasScenario = scenarioHeaders.every((label, i) => summary[scenarioStart + i] === label);
+  const annuityStart = scenarioStart + scenarioHeaders.length;
+  const hasAnnuity = annuityHeaders.every((label, i) => summary[annuityStart + i] === label);
+  const incomeEnd = !hasScenario
+    ? scenarioStart
+    : hasAnnuity
+      ? annuityStart + annuityHeaders.length
+      : annuityStart;
   const hasIncome = incomeHeaders.every((label, i) => summary[column.end + i] === label);
   return {
-    ...(hasIncome
-      ? { income: columns.slice(column.end, scenarioStart + (hasScenario ? scenarioHeaders.length : 0)) }
-      : {}),
+    ...(hasIncome ? { income: columns.slice(column.end, incomeEnd) } : {}),
     rows,
     cash,
     house,
