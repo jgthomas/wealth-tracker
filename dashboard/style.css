@@ -906,7 +906,7 @@ dialog::backdrop {
   .check-item b { grid-column: 1/-1 }
 }
 #quality-toggle[hidden], #quality[hidden] { display: none }
-#pending-note { color: #924708; font-size: 13px }
+#pending-note { white-space: pre-line; color: #924708; font-size: 13px }
 [data-theme="dark"] #pending-note { color: #ffc17d }
 
 /* Sticky asset and owner selectors. On narrow screens the toolbar scrolls away. */
@@ -941,3 +941,29 @@ html { scroll-padding-top: 92px; }
   html {scroll-padding-top:110px}
   .source {gap:6px;}
 }
+
+@media (max-width: 850px) {
+  header:has([data-section="Net Worth"]:not([hidden])) #sections {
+    width: 100%; height: 42px; gap: 3px; justify-content: space-between;
+  }
+  header #sections:has([data-section="Net Worth"]:not([hidden])) button {
+    flex: 1 0 auto; white-space: nowrap; justify-content: center;
+    font-size: clamp(11px, 3.6vw, 14px);
+  }
+  header:has([data-section="Net Worth"]:not([hidden])) #owners {
+    width: 100%; margin: 8px 0 10px;
+  }
+}
+
+#cash-panel .asset-card { border: 0; }
+#cash-panel .asset-card summary { display: flex; align-items: center; gap: 10px; padding: 0; }
+.asset-card summary h2 { margin-right: auto; }
+.asset-card summary strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.asset-card[open] summary strong { display: none; }
+.asset-card summary svg { flex: none; }
+@media (max-width: 480px) {
+  .asset-card summary h2 { font-size: 16px; line-height: 1.2; }
+  .asset-card summary strong { font-size: 14px; }
+}
+#cash-panel tfoot { border-top: 2px solid var(--line); font-weight: 700; }
+#toggle-asset-cards { display: block; margin: 12px 0 12px auto; padding: 7px 12px; }

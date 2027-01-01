@@ -145,3 +145,19 @@ export function qualityReport(snapshot: Snapshot, section: string, owner: string
   }
   return { items, pending, last: attempts.sort().at(-1) };
 }
+
+// Pending edits are recorded by sheet, without an owner. Quote checks are owner-specific.
+export function totalWarnings(snapshot: Snapshot, owner: string, now = new Date()) {
+  const warnings: string[] = [];
+  for (const section of ["Investments", "Cash", "House", "Crypto"]) {
+    const { items, pending } = qualityReport(snapshot, section, owner, now);
+    const name = section === "Investments" ? "Equity" : section;
+    const missing =
+      items.some((item) => item.missing) ||
+      (section === "Crypto" && snapshot.crypto?.some((row) => (!owner || owner === row.owner) && row.error));
+    if (missing) warnings.push(name + " · Price unavailable");
+    else if (items.some((item) => item.warning)) warnings.push(name + " · Price warning");
+    else if (pending.length) warnings.push(name + " · Changes pending");
+  }
+  return warnings;
+}

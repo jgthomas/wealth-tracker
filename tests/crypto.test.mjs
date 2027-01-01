@@ -142,12 +142,32 @@ test("setup backs up the pair once, edits reuse prices, and deleted holdings lea
       ids.map((id) => [id, { price: id === "lumen" ? 1800 : 2050, stamp, status: "OK", rate: 1.16 }]),
     );
   };
+  const fetch = ctx.fetchCrypto_;
+  ctx.fetchCrypto_ = () => new Map([["lumen", { price: 1, stamp }]]);
+  assert.throws(() => ctx.updateCrypto_("setup"), /Original Crypto sheet unchanged/);
+  assert.deepEqual(state.source, [titles, legacy]);
+  assert.equal(state.backups, 0);
+  ctx.fetchCrypto_ = fetch;
   ctx.updateCrypto_("setup");
   ctx.updateCrypto_("setup");
   assert.deepEqual([...state.current[0]], [...cryptoHeaders]);
   assert.equal(state.backups, 1);
   assert.equal(state.current[1][5], 2250);
   assert.equal(state.current[2][5], 5125);
+  assert.deepEqual([...state.current[2].slice(8)], ["LUM", 1.16]);
+  assert.equal(state.current[1][8], "");
+  const saved = structuredClone(state.current);
+  state.source.push(["Alex", "ORB", "", "orbit"]);
+  const notices = [];
+  ctx.pendingEdit_ = (_, name, reason) => notices.push([name, reason]);
+  assert.equal(ctx.updateCrypto_("refresh"), false);
+  assert.deepEqual(notices, [["Crypto", "Complete columns A to D"]]);
+  assert.deepEqual(structuredClone(state.current), saved);
+  state.source.pop();
+  state.current[0] = [...cryptoHeaders];
+  state.current[0][3] = "Unrelated";
+  assert.throws(() => ctx.updateCrypto_("edit"), /AC:AL/);
+  state.current[0] = [...cryptoHeaders];
   state.source[1][2] = 2;
   state.source.push(["Robin", "LUM", 3, "lumen", "", "", "", "", "", ""]);
   ctx.updateCrypto_("edit");
@@ -332,4 +352,47 @@ test("a zero price and partial RPC replies never create usable quotes", () => {
     assert.equal(quotes.get("b").rate, 0);
     assert.equal(quotes.get("b").price, 10);
   }
+});
+
+test("crypto ownership never mixes conflicting market identities, prices or unrelated redemption assets", () => {
+  const [base, token, other] = parseSnapshot(csv).crypto;
+  for (const patch of [{ price: base.price + 1 }, { symbol: "OTHER" }]) {
+    const records = [base, { ...base, owner: "Robin", ...patch }];
+    assert.equal(cryptoForOwner(records).error, true);
+    assert.equal(cryptoForOwner(records, "Alex").value, 2250);
+  }
+  assert.equal(cryptoForOwner([other, token]).equivalent, 2.9);
+  assert.equal(cryptoForOwner([other, token, base]).equivalent, 4.15);
+  assert.equal(cryptoForOwner([{ ...token, units: 0 }, base]).equivalent, null);
+  const lines = Papa.parse(csv.trim()).data;
+  for (const [offset, bad] of [
+    [0, ""],
+    [1, ""],
+    [3, ""],
+    [4, "0"],
+    [4, "not a price"],
+    [6, "invalid"],
+  ]) {
+    const damaged = structuredClone(lines);
+    damaged[1][column.crypto + offset] = bad;
+    const records = parseSnapshot(Papa.unparse(damaged)).crypto;
+    assert.equal(cryptoForOwner(records).error, true);
+    assert.equal(cryptoForOwner(records, "Robin").value, 600);
+  }
+});
+
+test("migration refuses changed token pairs and invalid quantities before replacing holdings", () => {
+  const app = appsScript();
+  for (const [index, value] of [
+    [1, "OTHER"],
+    [3, "OTHER"],
+    [2, -1],
+    [4, Infinity],
+  ]) {
+    const row = legacy.slice();
+    row[index] = value;
+    assert.throws(() => app.migrateCrypto_(row, pair), /before migration/);
+  }
+  assert.throws(() => app.migrateCrypto_(legacy, null), /before migration/);
+  assert.equal(app.migrateCrypto_(["Alex", "LUM", 0, "sLUM", 0], pair)[1][2], 0);
 });

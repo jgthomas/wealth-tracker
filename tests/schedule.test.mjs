@@ -121,6 +121,9 @@ test("install is repeatable, preserves unrelated triggers and rejects conflictin
     [6, 18],
   );
   assert.ok(cells.K1);
+  triggers.push(triggers[1]);
+  assert.throws(() => s.installPriceSchedule(), /Duplicate triggers/);
+  triggers.pop();
   s.removePriceSchedule();
   assert.deepEqual(triggers, [unrelated]);
   assert.equal(cells.K1, undefined);
@@ -216,6 +219,21 @@ test("one edit trigger routes linked workbook changes without fetching prices", 
   edit("Accounts", 2, 1, [["P", "A", "Platform", "ISA", "", "owner"]]);
   edit("Instruments", 2, 1, [["X", "Example", "", "", "", "", "GBP", "GBP", "Fixture", "", "Close"]]);
   assert.deepEqual(calls.slice(10), ["stored", "stored", "stored"]);
+  flags.set("Crypto", "Incomplete");
+  s.updateCrypto_ = (mode) => {
+    assert.equal(mode, "edit");
+    return false;
+  };
+  edit("Crypto", 2, 3);
+  assert.equal(flags.get("Crypto"), "Incomplete");
+  s.updateCrypto_ = () => true;
+  edit("Crypto", 2, 3);
+  assert.equal(flags.get("Crypto"), "");
+  s.updateCash_ = () => {
+    throw Error("Invalid balance");
+  };
+  assert.throws(() => edit("Cash", 2, 5), /Invalid balance/);
+  assert.equal(flags.get("Cash"), "Check changes in Sheets");
 });
 
 test("morning cash rollover and investment refresh run independently and propagate failures", () => {
@@ -279,4 +297,49 @@ test("edit checks distinguish missing required cells from zero and optional fiel
       assert.equal(app.incompleteEdit_(name, partial), true, name + " column " + index);
     }
   }
+});
+
+test("same-minute installation and completion count at the exact schedule boundary", () => {
+  const since = "2026-01-31T06:00:00Z";
+  const now = new Date("2026-01-31T07:15:00Z");
+  assert.deepEqual(refreshStatus({ since }, now).overdue, ["Full"]);
+  const morning = refreshStatus({ since, full: since }, now);
+  assert.deepEqual(morning.overdue, []);
+  assert.match(morning.last, /31 Jan 2026.*06:00 GMT/);
+  const etfs = "2026-01-31T18:00:00Z";
+  const night = new Date("2026-02-01T01:00:00Z");
+  assert.deepEqual(refreshStatus({ since, full: since, etfs }, night).overdue, []);
+  assert.match(refreshStatus({ since, full: since, etfs }, night).last, /31 Jan 2026.*18:00 GMT/);
+  assert.match(refreshStatus({ etfs }, night).last, /18:00 GMT/);
+});
+
+test("crypto setup installs one hourly job alongside the separate evening ETF refresh", () => {
+  const app = appsScript();
+  const modes = [];
+  const triggers = [{ getHandlerFunction: () => "scheduledEtfRefresh" }];
+  app.updateCrypto_ = (mode) => modes.push(mode);
+  app.updateTracker_ = (mode) => modes.push(mode);
+  app.ScriptApp = {
+    getProjectTriggers: () => triggers,
+    newTrigger: (name) => ({
+      timeBased() {
+        return this;
+      },
+      everyHours(hours) {
+        assert.equal(hours, 1);
+        return this;
+      },
+      create() {
+        triggers.push({ getHandlerFunction: () => name });
+      },
+    }),
+  };
+  app.setupCrypto();
+  app.setupCrypto();
+  app.scheduledEtfRefresh();
+  assert.deepEqual(modes, ["setup", "setup", "etfs"]);
+  assert.deepEqual(
+    triggers.map((t) => t.getHandlerFunction()),
+    ["scheduledEtfRefresh", "refreshCrypto"],
+  );
 });

@@ -7,6 +7,7 @@ for (const width of [1280, 390, 844]) {
   test("navigation, totals and price checks at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
     await page.goto("/");
+    await page.getByRole("button", { name: "Equity", exact: true }).click();
     const amount = page.locator("#total");
     await expect(amount).toHaveText(total);
     await page.locator("#quality-toggle").click();
@@ -31,6 +32,7 @@ for (const width of [1280, 390, 844]) {
 }
 test("invalid import preserves the last valid CSV", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Equity", exact: true }).click();
   await expect(page.locator("#total")).toHaveText(total);
   const input = page.locator("#file");
   await input.setInputFiles(sample);
@@ -74,6 +76,7 @@ test("missing prices withhold affected totals while older quotes remain visible"
 
 test("fee details reopen after changing owner and privacy", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Equity", exact: true }).click();
   const button = page.locator("#fees .fee-row button").first();
   const detail = page.locator("#fees .fee-detail").first();
   await button.click();
@@ -94,6 +97,7 @@ test("crypto rounds on the third digit only and calculates with unrounded units"
   const base = rows.find((row) => row[units - 1] === "LUM");
   const token = rows.find((row) => row[units - 1] === "sLUM");
   await page.goto("/");
+  await page.getByRole("button", { name: "Equity", exact: true }).click();
   await expect(page.locator("#total")).toHaveText(total);
   for (const [direct, staked, ratio, expectedUnits, expectedRedemption] of [
     ["0.106", "0.105999", "1.235999", ["0.11", "0.10"], ["1.23", "0.13 LUM", "0.24 LUM"]],
@@ -112,4 +116,221 @@ test("crypto rounds on the third digit only and calculates with unrounded units"
     await expect(page.locator("table.crypto tbody td:first-of-type")).toHaveText(expectedUnits);
     await expect(page.locator(".coverage b:visible")).toHaveText(expectedRedemption);
   }
+});
+
+test("sample net worth follows the owner with all five tabs visible on mobile", async ({ page }) => {
+  await page.goto("/");
+  const tabs = page.locator("#sections button:visible");
+  await expect(tabs).toHaveText(["Total", "Equity", "Cash", "House", "Crypto"]);
+  for (const width of [320, 390, 844, 1024, 1200]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 });
+  }
+  await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#price-refresh")).toHaveText("Oldest update · Cash · 21 Dec 2026");
+  const breakdown = page.locator("#cash-panel section").first();
+  await expect(breakdown.locator("tfoot td")).toHaveText(["100%", "£344,849.50"]);
+  await expect(breakdown.locator(".ring")).toHaveText("4Assets");
+  await expect(breakdown.locator("tbody td:first-of-type")).toHaveText(["69.6%", "15.0%", "13.0%", "2.3%"]);
+  await expect(breakdown.locator("tbody th")).toHaveText(["House", "Equity", "Cash", "Crypto"]);
+  await expect(breakdown.locator("tbody td:last-child")).toHaveText([
+    "£240,000.00",
+    total,
+    "£45,000.00",
+    "£7,975.00",
+  ]);
+  for (const [person, amount] of [
+    ["Alex", "£210,045.00"],
+    ["Robin", "£131,132.50"],
+    ["Sam", "£3,672.00"],
+  ]) {
+    await page.locator("#owners").getByText(person).click();
+    await expect(page.locator("#total")).toHaveText(amount);
+    await expect(breakdown.locator("tfoot td:last-child")).toHaveText(amount);
+  }
+  await expect(breakdown.locator(".ring")).toHaveText("1Asset");
+  await expect(breakdown.locator("tbody td:first-of-type")).toHaveText("100.0%");
+  await page.locator("#privacy").click();
+  await expect(breakdown).not.toContainText("£");
+  await expect(page.locator("#total")).toHaveText("••••••");
+});
+
+test("local CSV updates family and individual net worth", async ({ page }) => {
+  const rows = Papa.parse(readFileSync(sample, "utf8"), { skipEmptyLines: true }).data;
+  rows[0][rows[0].indexOf("Home equity GBP") + 1] = "250000";
+  rows[1][rows[0].indexOf("Home equity date")] = "2026-12-01";
+  await page.goto("/");
+  await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await page.locator("#file").setInputFiles({
+    name: "Current.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(Papa.unparse(rows)),
+  });
+  await expect(page.locator("#source")).toHaveText("Local CSV");
+  await expect(page.locator("#total")).toHaveText("£354,849.50");
+  await page.locator("#owners").getByText("Alex").click();
+  await expect(page.locator("#total")).toHaveText("£215,045.00");
+  const line = page.locator("#price-refresh");
+  await expect(line).toHaveText("Oldest update · House · 1 Dec 2026");
+  await page.locator("#owners").getByText("Sam").click();
+  await expect(line).toContainText("Oldest update · Equity · 29 Dec 2026");
+});
+
+test("liquid assets include ISA balances and exclude housing and pensions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const card = page.locator("details.liquid");
+  await expect(card.locator("table")).toBeHidden();
+  await card.getByText("Liquid assets").click();
+  await expect(card.locator("tbody th")).toHaveText(["Cash", "Equity", "Crypto"]);
+  await expect(card.locator("tbody td:last-child")).toHaveText(["£45,000.00", "£17,592.00", "£7,975.00"]);
+  await expect(card.locator("tfoot td")).toHaveText(["100%", "£70,567.00"]);
+  await page.locator("#owners").getByText("Robin").click();
+  await expect(card.locator("tbody th")).toHaveText(["Crypto"]);
+  await expect(card.locator("tfoot td:last-child")).toHaveText("£600.00");
+  await page.locator("#privacy").click();
+  await expect(card).not.toContainText("£");
+  await card.locator("summary").click();
+  await expect(card.locator(".ring")).toBeHidden();
+});
+
+test("investments include account cash and pending relief but exclude standalone cash and house", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const card = page.locator("details.investments");
+  await expect(card.locator("table")).toBeHidden();
+  await card.getByText("Investments").click();
+  await expect(page.locator("details.liquid table")).toBeHidden();
+  await expect(card.locator("tbody th")).toHaveText(["Equity", "Crypto"]);
+  await expect(card.locator("tbody td:last-child")).toHaveText([total, "£7,975.00"]);
+  await expect(card.locator("tfoot td")).toHaveText(["100%", "£59,849.50"]);
+  await page.locator("#owners").getByText("Robin").click();
+  await expect(card.locator("tfoot td:last-child")).toHaveText("£11,132.50");
+  await page.locator("#owners").getByText("Sam").click();
+  await expect(card.locator("tfoot td:last-child")).toHaveText("£3,672.00");
+  await page.locator("#privacy").click();
+  await expect(card).not.toContainText("£");
+});
+
+test("wealth breakdown reconciles pension, financial and property wealth by owner", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/");
+  const card = page.locator("details.wealth");
+  await expect(card.locator("table")).toBeHidden();
+  await card.getByText("Wealth breakdown").click();
+  await expect(card.locator("tbody th")).toHaveText([
+    "Property wealth",
+    "Financial wealth",
+    "Pension wealth",
+  ]);
+  await expect(card.locator("tbody td:last-child")).toHaveText(["£240,000.00", "£70,567.00", "£34,282.50"]);
+  expect(await page.locator("html").evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const person of ["Family", "Alex", "Robin", "Sam"]) {
+    await page.locator("#owners").getByText(person).click();
+    await expect(card.locator("tfoot td:last-child")).toHaveText(await page.locator("#total").innerText());
+  }
+  await expect(card.locator("tbody th")).toHaveText(["Financial wealth"]);
+  await page.locator("#privacy").click();
+  await expect(card).not.toContainText("£");
+});
+
+test("expand all follows individual cards and leaves asset breakdown visible", async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.locator("#toggle-asset-cards");
+  const open = page.locator("details.asset-card[open]");
+  const notes = page.locator(".asset-card small:visible");
+  await expect(notes).toHaveCount(0);
+  await expect(toggle).toHaveText("Expand all");
+  await toggle.click();
+  await expect(open).toHaveCount(3);
+  await expect(notes).toHaveText(["Excludes pensions and home equity", "Excludes cash and home equity"]);
+  await expect(toggle).toHaveText("Collapse all");
+  await page.locator("details.wealth summary").click();
+  await expect(toggle).toHaveText("Expand all");
+  await toggle.click();
+  await expect(open).toHaveCount(3);
+  await page.locator("#owners").getByText("Alex").click();
+  await expect(toggle).toHaveText("Collapse all");
+  await toggle.click();
+  await expect(open).toHaveCount(0);
+  await expect(page.locator("#cash-panel section").first().locator(".ring")).toBeVisible();
+});
+
+test("collapsed totals follow owner, expansion and privacy on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/");
+  const totals = page.locator(".asset-card summary strong:visible");
+  await expect(totals).toHaveText(["£344,849.50", "£70,567.00", "£59,849.50"]);
+  expect(await page.locator("html").evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.locator("details.liquid summary").click();
+  await expect(totals).toHaveText(["£344,849.50", "£59,849.50"]);
+  await page.locator("#owners").getByText("Robin").click();
+  await expect(totals).toHaveText(["£131,132.50", "£11,132.50"]);
+  await page.locator("#privacy").click();
+  await expect(totals).toHaveText(["••••••", "••••••"]);
+});
+
+for (const asset of ["Equity", "Crypto"]) {
+  test(
+    "Total clears stale breakdowns on missing " + asset + " prices and recovers on reimport",
+    async ({ page }) => {
+      const rows = Papa.parse(readFileSync(sample, "utf8"), { skipEmptyLines: true }).data;
+      if (asset === "Equity") {
+        rows[0].splice(0, 2, "Partial value", "43842.00");
+        for (const row of rows.filter((r) => r[3] === "EQ02")) row.splice(5, 4, "", "", "", "Missing price");
+      } else {
+        rows[1][rows[0].indexOf("Price GBP", rows[0].indexOf("Crypto owner"))] = "";
+      }
+      await page.goto("/");
+      await page.locator("#toggle-asset-cards").click();
+      await expect(page.locator("details.asset-card[open]")).toHaveCount(3);
+      const file = page.locator("#file");
+      await file.setInputFiles({
+        name: "incomplete.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(Papa.unparse(rows)),
+      });
+      await expect(page.locator("#total")).toHaveText("Unavailable");
+      await expect(page.locator("#cash-panel")).toBeEmpty();
+      await expect(page.locator("#pending-note")).toContainText(asset + " · Price unavailable");
+      await page.locator("#owners").getByText("Sam").click();
+      await expect(page.locator("#total")).toHaveText("£3,672.00");
+      await page.locator("#owners").getByText("Family").click();
+      await expect(page.locator("#total")).toHaveText("Unavailable");
+      await file.setInputFiles(sample);
+      await expect(page.locator("#total")).toHaveText("£344,849.50");
+      await expect(page.locator("details.asset-card")).toHaveCount(3);
+    },
+  );
+}
+
+test("Total groups retained quote warnings and pending edits by asset and keeps details on the asset tab", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-29T12:00:00Z"));
+  const rows = Papa.parse(readFileSync(sample, "utf8"), { skipEmptyLines: true }).data;
+  const index = rows[0].indexOf("Investment checks");
+  const checks = JSON.parse(rows[1][index]);
+  for (const check of checks) check.result = check.id === "EQ03" ? "Updated" : "Failed";
+  rows[1][index] = JSON.stringify(checks);
+  rows[1][rows[0].indexOf("Quote UTC")] = "2026-12-28T10:00:00Z";
+  rows[1][rows[0].indexOf("Cash")] = "Finish row 4";
+  await page.goto("/");
+  await page
+    .locator("#file")
+    .setInputFiles({ name: "warnings.csv", mimeType: "text/csv", buffer: Buffer.from(Papa.unparse(rows)) });
+  const note = page.locator("#pending-note");
+  await expect(note).toHaveText("Equity · Price warning\nCash · Changes pending\nCrypto · Price warning");
+  await expect(page.locator("#total")).toHaveText("£344,849.50");
+  await expect(page.locator("#quality-toggle")).toBeHidden();
+  await page.locator("#owners").getByText("Sam").click();
+  await expect(note).toHaveText("Cash · Changes pending");
+  await page.locator("#owners").getByText("Family").click();
+  await page.getByRole("button", { name: "Equity", exact: true }).click();
+  await page.locator("#quality-toggle").click();
+  await expect(page.locator("#quality")).toContainText("using previous price");
+  await page.getByRole("button", { name: "Cash", exact: true }).click();
+  await expect(note).toContainText("Finish row 4");
+  await expect(page.locator("#price-refresh")).toContainText("29 Dec 2026");
 });

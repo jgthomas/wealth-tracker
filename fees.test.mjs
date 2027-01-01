@@ -296,3 +296,31 @@ test("savings rank by annual pounds across platforms and exclude ineligible chea
   assert.deepEqual(feeSavings(incomplete, rows), []);
   assert.equal(annualFees([]).complete, false);
 });
+
+test("savings need complete fees and an eligible target on the same platform", () => {
+  const high = {
+    provider: "A",
+    symbol: "H",
+    displayName: "High",
+    value: 1000,
+    fees: { platform: 0, fund: 0.004, share: 0, bundled: 0, allIn: false },
+  };
+  const low = { ...high, symbol: "L", displayName: "Low", fees: { ...high.fees, fund: 0.001 } };
+  assert.deepEqual(feeSavings([high, { ...low, fees: null }], [low]), []);
+  assert.deepEqual(feeSavings([high], [{ ...low, provider: "B" }]), []);
+  assert.deepEqual(feeSavings([high], [{ ...low, fees: { ...low.fees, fund: 0.003001 } }]), []);
+  assert.equal(feeSavings([high], [low])[0].saving, 3);
+});
+
+test("manual cash cannot dilute the effective minimum fee or inherit a fund charge", () => {
+  const cash = row(90000, "One", "A", "X", true);
+  const fund = row(10000);
+  const view = append([row(0), row(0), fund, cash], rules);
+  assert.deepEqual(Array.from(view[3].slice(-4)), ["", "", "", ""]);
+  close(calculate([fund, cash]).gross, 66);
+  const ordered = calculate([row(2000), row(100000, "One", "C")]);
+  assert.deepEqual(
+    ordered.items.map((i) => i.provider),
+    ["A", "C"],
+  );
+});

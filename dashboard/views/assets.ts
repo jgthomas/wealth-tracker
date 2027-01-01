@@ -1,6 +1,7 @@
 import { $, escape, money, hidden, formatDate, icons } from "./display.ts";
 import { allocationRing, categoryColour } from "./charts.ts";
 import { cryptoForOwner, cashCoverage, cashForOwner, cashTotal, houseEquity, percent } from "../portfolio.ts";
+import { cashUpdate, netWorth, type Breakdown } from "../net-worth.ts";
 import type { Snapshot, CashAccount } from "../../shared/types.ts";
 
 const cryptoDigits = new Intl.NumberFormat("en-GB", {
@@ -112,10 +113,7 @@ export function renderCash({ cash, monthlyExpenses }: Snapshot, owner: string, c
   const status = $("#price-refresh");
   status.hidden = false;
   status.classList.remove("overdue");
-  const latest = tracked
-    .map((item) => item.date)
-    .sort()
-    .at(-1);
+  const latest = cashUpdate(tracked);
   status.textContent = latest ? "Cash last updated " + formatDate(latest) : "No update for now";
   if (!tracked.length) {
     const messages: Record<string, string> = {
@@ -172,4 +170,70 @@ export function renderHouse({ house }: Snapshot, owner: string) {
   $("#counts").textContent = "";
   $("#balances").hidden = true;
   icons();
+}
+
+export function renderNetWorth(snapshot: Snapshot, owner: string, panel: HTMLElement) {
+  const result = netWorth(snapshot, owner);
+  $("h1").textContent = owner ? owner + "’s net worth" : "Family net worth";
+  const status = $("#price-refresh");
+  status.hidden = false;
+  status.classList.remove("overdue");
+  status.textContent = "Update date unavailable";
+  $("#overview").hidden = false;
+  $("#total-label").textContent = "Total net worth";
+  $("#counts").textContent = "";
+  $("#balances").hidden = true;
+  if (!result) {
+    icons();
+    $("#total").textContent = "Unavailable";
+    panel.replaceChildren();
+    return;
+  }
+
+  const { assets, liquid, invested, wealth, update } = result;
+  $("#total").textContent = money(assets.total);
+  status.textContent = update;
+  function card(id: string, title: string, group: Breakdown, note?: string) {
+    const open = panel.querySelector(`details.${id}[open]`);
+    return `<section><details class="asset-card ${id}" ${open ? "open" : ""}>
+      <summary><h2>${title}</h2><strong>${money(group.total)}</strong><i data-lucide="chevron-down"></i></summary>
+      ${note ? `<small>${escape(note)}</small>` : ""}
+      ${assetChart(group)}
+    </details></section>`;
+  }
+  panel.innerHTML = `<section><h2>Asset breakdown</h2>${assetChart(assets)}</section>
+    <button type="button" id="toggle-asset-cards"></button>
+    ${card("wealth", "Wealth breakdown", wealth)}
+    ${card("liquid", "Liquid assets", liquid, "Excludes pensions and home equity")}
+    ${card("investments", "Investments", invested, "Excludes cash and home equity")}`;
+  const toggle = $("#toggle-asset-cards");
+  const cards = Array.from(panel.querySelectorAll<HTMLDetailsElement>("details.asset-card"));
+  const allOpen = () => cards.every((card) => card.open);
+  function updateToggle() {
+    toggle.textContent = allOpen() ? "Collapse all" : "Expand all";
+  }
+  toggle.onclick = () => {
+    const expand = !allOpen();
+    for (const card of cards) card.open = expand;
+    updateToggle();
+  };
+  for (const card of cards) card.ontoggle = updateToggle;
+  updateToggle();
+  icons();
+}
+
+function assetChart({ parts: assets, total, canChart }: Breakdown) {
+  const ring = canChart
+    ? allocationRing(assets, assets.length === 1 ? "Asset" : "Assets", (asset) => asset.colour)
+    : "";
+  const footer = `<tfoot><tr><th scope="row">Total</th>${canChart ? "<td>100%</td>" : ""}<td>${money(total)}</td></tr></tfoot>`;
+  return `<div class="${canChart ? "cash-layout" : ""}">${ring}
+    <table><thead><tr><th>Asset</th>${canChart ? "<th>Allocation</th>" : ""}<th>Value</th></tr></thead>
+    <tbody>${assets
+      .map(
+        ({ name, colour, value, share }) =>
+          `<tr><th scope="row"><i style="background:${colour}"></i>${name}</th>
+      ${share !== null ? `<td>${share.toFixed(1)}%</td>` : ""}<td>${money(value)}</td></tr>`,
+      )
+      .join("")}</tbody>${footer}</table></div>`;
 }

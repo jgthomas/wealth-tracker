@@ -1,15 +1,15 @@
-import { qualityReport } from "./quality.ts";
+import { qualityReport, totalWarnings } from "./quality.ts";
 import { refreshStatus } from "./freshness.ts";
 import { parseSnapshot, parseSnapshotRows } from "./portfolio.ts";
 import { $, togglePrivacy, hidden, cloudflare, escape, drawWave } from "./views/display.ts";
 import { renderInvestments } from "./views/investments.ts";
-import { renderCash, renderCrypto, renderHouse } from "./views/assets.ts";
+import { renderCash, renderCrypto, renderHouse, renderNetWorth } from "./views/assets.ts";
 import type { Snapshot } from "../shared/types.ts";
 type Source = File | FileSystemFileHandle | null;
 let source: Source = null;
 let currentSnapshot: Snapshot | undefined;
 let owner = "";
-let section = "Investments";
+let section = "Net Worth";
 import "@fontsource-variable/dm-sans";
 const themeToggle = $("#theme");
 function updateThemeToggle() {
@@ -34,9 +34,9 @@ const sections = document.createElement("nav");
 const cashPanel = document.createElement("div");
 sections.id = "sections";
 sections.setAttribute("aria-label", "Sections");
-for (const name of ["Investments", "Cash", "House", "Crypto"]) {
+for (const name of ["Net Worth", "Investments", "Cash", "House", "Crypto"]) {
   const button = document.createElement("button");
-  button.textContent = name === "Investments" ? "Equity" : name;
+  button.textContent = name === "Investments" ? "Equity" : name === "Net Worth" ? "Total" : name;
   button.dataset.section = name;
   button.onclick = () => {
     if (section !== name) window.scrollTo(0, 0);
@@ -53,6 +53,7 @@ function render() {
   if (!currentSnapshot) return;
   const { rows: allRows, cash, house, crypto: cryptoBalance } = currentSnapshot;
   const available = new Set(["Investments"]);
+  if (!cloudflare) available.add("Net Worth");
   if (cash.length || currentSnapshot?.quality?.pending.some((p) => p.name === "Cash")) available.add("Cash");
   if (house) available.add("House");
   if (cryptoBalance || currentSnapshot?.quality?.pending.some((p) => p.name === "Crypto"))
@@ -69,7 +70,7 @@ function render() {
     button.setAttribute("aria-pressed", String(section === id));
   }
   $("main").classList.toggle("summary-view", section !== "Investments");
-  cashPanel.hidden = section !== "Cash" && section !== "Crypto";
+  cashPanel.hidden = !["Cash", "Crypto", "Net Worth"].includes(section);
   $("#house-art").hidden = section !== "House";
   $("#total-label").textContent = section === "Cash" ? "Total cash balance" : "Total portfolio value";
   const people = new Map(allRows.map((row) => [row.owner, row]));
@@ -99,6 +100,7 @@ function render() {
   showQuality();
   addTab("Family", "");
   for (const person of owners) addTab(person, person);
+  if (section === "Net Worth") return renderNetWorth(currentSnapshot, owner, cashPanel);
   if (section === "House") return renderHouse(currentSnapshot, owner);
   if (section === "Cash") return renderCash(currentSnapshot, owner, cashPanel);
   if (section === "Crypto") return renderCrypto(currentSnapshot, owner, cashPanel, !source && !cloudflare);
@@ -133,12 +135,21 @@ function showQuality() {
   const lastRefresh = currentSnapshot.refresh;
   // The fictional export demonstrates the checks as of its own snapshot time.
   const asOf = !source && !cloudflare && lastRefresh.full ? new Date(lastRefresh.full) : new Date();
+  const note = $("#pending-note");
+  if (section === "Net Worth") {
+    const warnings = totalWarnings(currentSnapshot, owner, asOf);
+    qualityButton.hidden = true;
+    expandQuality(false);
+    $("#quality").replaceChildren();
+    note.hidden = !warnings.length;
+    note.textContent = warnings.join("\n");
+    return;
+  }
   const { items, pending, last } = qualityReport(currentSnapshot, section, owner, asOf);
   showRefreshStatus(last);
   const missing = items.filter((item) => item.missing).length;
   const warnings = items.filter((item) => item.warning).length;
   qualityButton.hidden = !items.length;
-  const note = $("#pending-note");
   note.hidden = items.length > 0 || !pending.length;
   note.textContent = note.hidden
     ? ""

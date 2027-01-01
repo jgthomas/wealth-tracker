@@ -6,7 +6,7 @@ import { scripts } from "../tests/apps-script.mjs";
 if (process.env.CI) throw Error("Mutation runs are local only");
 const targets = [
   ...scripts.map((s) => "src/" + s + ".gs"),
-  ...["portfolio", "fees", "quality", "freshness"].map((s) => "dashboard/" + s + ".ts"),
+  ...["portfolio", "fees", "quality", "freshness", "net-worth"].map((s) => "dashboard/" + s + ".ts"),
 ];
 const [selection = "all"] = process.argv.slice(2);
 const [file, range] = selection.split(":");

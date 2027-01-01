@@ -575,3 +575,59 @@ test("instrument configuration requires unique IDs and explicit boolean forward 
   rows[3] = ["", "Other"];
   assert.throws(() => app.instruments_(book), /Missing or duplicate ID/);
 });
+
+test("duplicate and invalid stored dates abort before a request or write", () => {
+  const { app, data, state } = tracker();
+  app.refreshTracker();
+  const before = structuredClone(data.Current);
+  state.requests.length = 0;
+  const row = data.Prices[1].slice();
+  data.Prices.push(row);
+  assert.throws(() => app.refreshTracker(), /Duplicate price/);
+  row[1] = "2024-02-30";
+  assert.throws(() => app.refreshTracker(), /Invalid tracker date/);
+  assert.deepEqual(state.requests, []);
+  assert.deepEqual(data.Current, before);
+});
+
+test("pension retrieval rejects non-success status even with an otherwise usable response", () => {
+  const { app } = tracker();
+  const fetch = app.UrlFetchApp.fetch;
+  app.UrlFetchApp.fetch = (url, options) => ({ ...fetch(url, options), getResponseCode: () => 503 });
+  assert.throws(() => app.getRoyalLondonPrice(monday), /FundsLibrary HTTP 503/);
+});
+
+test("audit writes preserve zeros, escape formula text and trim only expired batches", () => {
+  const { app } = tracker();
+  const cutoff = "2025-01-01T00:00:00.000Z";
+  const rows = [["header"], ...Array.from({ length: 501 }, () => ["2024-12-31"]), [cutoff]];
+  const log = sheet(rows);
+  const growth = [];
+  log.getMaxRows = () => 503;
+  log.insertRowsAfter = (start, count) => growth.push([start, count]);
+  app.auditSheet_ = () => log;
+  app.appendAudit_(
+    {},
+    [
+      {
+        attempt: "2026-01-01",
+        id: "=X",
+        group: "Crypto",
+        source: "Fixture",
+        previous: 0,
+        candidate: 0,
+        movement: 0,
+        result: "Failed",
+        reason: "=Y",
+        ms: 5,
+      },
+    ],
+    new Date("2026-01-01T00:00:00Z"),
+  );
+  assert.deepEqual(growth, [[503, 500]]);
+  assert.deepEqual(rows, [
+    ["header"],
+    [cutoff],
+    ["2026-01-01", "Crypto", "'=X", "Fixture", "", 0, 0, 0, "Failed", "'=Y", 5, ""],
+  ]);
+});

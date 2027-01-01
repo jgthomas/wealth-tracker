@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appsScript } from "./apps-script.mjs";
-import { qualityReport, staleMarketDate, readQuality } from "../dashboard/quality.ts";
+import { qualityReport, staleMarketDate, readQuality, totalWarnings } from "../dashboard/quality.ts";
 
 test("both directions warn at 10% and quarantine at 25% against the last accepted price", () => {
   const app = appsScript();
@@ -365,4 +365,170 @@ test("a repeated same-date warning persists until a new quote and failures keep 
   assert.equal(failed.date, next.date);
   assert.equal(failed.changed, initial.changed);
   assert.equal(failed.reason, "HTTP 503");
+});
+
+test("invalid quotes fail before review and never invent a movement for an initial price", () => {
+  const app = appsScript();
+  for (const candidate of [0, -1, NaN, Infinity, undefined]) {
+    const event = { group: "Investments", candidate, previous: 10 };
+    assert.equal(
+      app.assessQuote_(event, null, () => true),
+      false,
+    );
+    assert.equal(event.result, "Failed");
+    assert.equal(event.reason, "Price unavailable or invalid");
+  }
+  const event = { group: "Investments", previous: 0, candidate: 12 };
+  assert.equal(
+    app.assessQuote_(event, null, () => false),
+    true,
+  );
+  assert.equal(event.movement, undefined);
+  assert.equal(event.result, "Updated");
+  for (const [message, reason] of [
+    ["listing mismatch", "Instrument or currency mismatch"],
+    ["invalid date", "Invalid effective date"],
+    ["HTTP 502 private details", "HTTP 502"],
+    ["unknown", "Price unavailable or invalid"],
+  ])
+    assert.equal(app.failureReason_(new Error(message)), reason);
+});
+
+test("quality messages distinguish failed checks and held prices from missing or stale redemption rates", () => {
+  const now = new Date("2026-01-02T12:00:00Z");
+  const check = { result: "Failed", reason: "HTTP 503", attempt: now.toISOString() };
+  const quality = {
+    pending: [],
+    investments: new Map([["A", check]]),
+    crypto: new Map([
+      ["x", { result: "Updated" }],
+      ["x:rate", check],
+    ]),
+  };
+  const token = { id: "x", symbol: "X", target: "Y", units: 1, stamp: "2026-01-02T12:01:00Z" };
+  const snapshot = { quality, rows: [{ symbol: "A", units: 1, date: "2026-01-02" }], crypto: [token] };
+  const report = (section) => qualityReport(snapshot, section, "", now).items.map((i) => i.message);
+  assert.deepEqual(report("Investments"), ["Failed · HTTP 503 · using previous price"]);
+  assert.deepEqual(report("Crypto"), ["Current", "Failed · HTTP 503 · rate withheld"]);
+  token.stamp = "2026-01-02T12:01:01Z";
+  check.reason = "";
+  check.date = "2026-01-02T10:29:59Z";
+  assert.deepEqual(report("Crypto"), [
+    "Stale price",
+    "Failed · Retrieval unavailable · rate withheld · Stale price",
+  ]);
+  check.date = "2026-01-02T10:30:00Z";
+  check.result = "Updated";
+  assert.equal(report("Crypto")[1], "Current");
+  quality.crypto.delete("x:rate");
+  assert.equal(report("Crypto")[1], "Rate unavailable");
+  check.result = "Quarantined";
+  check.movement = -0.345;
+  assert.deepEqual(report("Investments"), ["Quarantined (-34.50%) · using previous price"]);
+  check.result = "Large move";
+  check.movement = 0.1012;
+  assert.deepEqual(report("Investments"), ["Large move (+10.12%)"]);
+});
+
+test("redemption outages withhold the rate while preserving the verified market quote and its date", () => {
+  const app = appsScript();
+  const checks = new Map(),
+    events = [];
+  const old = ["Alex", "X", 1, "x", 20, 20, "2026-01-01", "OK", "Y", 2];
+  const run = (quote) =>
+    app
+      .checkCrypto_(
+        ["x"],
+        { ids: ["y", "x"] },
+        new Map([["x", quote]]),
+        new Map([["x", old]]),
+        checks,
+        events,
+        Date.now(),
+      )
+      .get("x");
+  const market = run({ price: 21, stamp: "2026-01-02" });
+  assert.deepEqual(
+    { ...market },
+    { price: 21, stamp: "2026-01-02", status: "Redemption unavailable", rate: "" },
+  );
+  assert.equal(checks.get("x:rate").verified, 2);
+  old[9] = "";
+  const outage = run(undefined);
+  assert.deepEqual({ ...outage }, { price: 20, stamp: "2026-01-01", status: "Refresh failed", rate: "" });
+  assert.equal(events.at(-1).previous, 2);
+  assert.equal(checks.get("x:rate").verified, 2);
+});
+
+test("a rejected or unchanged quote cannot advance the last price change timestamp", () => {
+  const app = appsScript();
+  const previous = {
+    success: "2025-01-01",
+    changed: "2024-12-10",
+    date: "2025-01-01",
+    fullAttempt: "2025-01-01",
+  };
+  for (const accepted of [false, true]) {
+    const state = new Map([["x", previous]]);
+    const event = {
+      id: "x",
+      date: "2025-01-02",
+      previous: 10,
+      candidate: accepted ? 10 : 20,
+      result: accepted ? "Unchanged" : "Quarantined",
+    };
+    app.recordCheck_(state, [], event, accepted, Date.now());
+    const check = state.get("x");
+    assert.equal(check.changed, previous.changed);
+    assert.equal(check.success, accepted ? check.attempt : previous.success);
+    assert.equal(check.date, accepted ? event.date : previous.date);
+    assert.equal(check.fullAttempt, previous.fullAttempt);
+  }
+});
+
+test("bad quality metadata cannot silently hide checks or misattribute pending edits", () => {
+  const summary = [...Array(39).fill(""), ...appsScript().qualityHeaders_()];
+  const row = Array(summary.length).fill("");
+  for (const bad of ["{", "{}", "null"]) {
+    row[39] = bad;
+    assert.throws(() => readQuality(summary, row), /Invalid price checks/);
+  }
+  row[39] = "[]";
+  row[42] = "Finish balance";
+  row[48] = "Finish asset";
+  assert.deepEqual(readQuality(summary, row).pending, [
+    { name: "Balances", message: "Finish balance" },
+    { name: "Crypto", message: "Finish asset" },
+  ]);
+  summary[40] = "Other";
+  assert.throws(() => readQuality(summary, row), /headings/);
+});
+
+test("Total limits repeated warnings and shared pending edits to one line per source", () => {
+  const now = new Date("2026-12-29T12:00:00Z");
+  const snapshot = {
+    rows: [
+      { owner: "A", symbol: "X", units: 1, missing: true },
+      { owner: "A", symbol: "Y", units: 2, date: "2026-12-29" },
+    ],
+    crypto: [{ owner: "B", id: "coin", units: 1, stamp: "2026-12-29T08:00:00Z" }],
+    quality: {
+      investments: new Map([["Y", { result: "Failed" }]]),
+      crypto: new Map([["coin", { result: "Updated" }]]),
+      pending: [{ name: "Owners" }, { name: "Cash" }, { name: "Balances" }],
+    },
+  };
+  assert.deepEqual(totalWarnings(snapshot, "", now), [
+    "Equity · Price unavailable",
+    "Cash · Changes pending",
+    "House · Changes pending",
+    "Crypto · Price warning",
+  ]);
+  snapshot.quality.pending = [];
+  assert.deepEqual(totalWarnings(snapshot, "B", now), ["Crypto · Price warning"]);
+  assert.deepEqual(totalWarnings(snapshot, "A", now), ["Equity · Price unavailable"]);
+  assert.deepEqual(totalWarnings(snapshot, "C", now), []);
+  snapshot.quality = null;
+  snapshot.crypto = [{ owner: "B", error: true }];
+  assert.deepEqual(totalWarnings(snapshot, "B", now), ["Crypto · Price unavailable"]);
 });

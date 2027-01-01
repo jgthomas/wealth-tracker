@@ -153,3 +153,80 @@ test("missing Current cannot be silently replaced by either writer", () => {
   assert.throws(() => ctx.setupHouse(), /Create Current/);
   assert.throws(() => ctx.refreshCash(), /Create Current/);
 });
+
+test("cash rollover clears obsolete rows and preserves the one-penny expense boundary", () => {
+  const { ctx, writes, output, cash } = workbook();
+  const inserts = [];
+  output.getMaxColumns = () => 25;
+  output.insertColumnsAfter = (col, n) => inserts.push([col, n]);
+  output.getLastRow = () => 5;
+  const get = output.getRange;
+  output.getRange = (r, c, h, w) => {
+    const result = get(r, c, h, w);
+    if (r === 2 && c === 23)
+      result.getValues = () => [
+        cashHeaders,
+        ...Array.from({ length: h - 1 }, () => ["obsolete", "", "", "", "", ""]),
+      ];
+    return result;
+  };
+  const label = "Base expenses GBP/month";
+  cash.getRange = () => ({ isBlank: () => false, getValues: () => [[label], [0.01]] });
+  ctx.refreshCash();
+  assert.deepEqual(inserts, [[25, 3]]);
+  assert.deepEqual(writes.get("W1:X1"), [[label, 0.01]]);
+  const rows = writes.get("2,23,4,6");
+  assert.deepEqual(rows.slice(2), [Array(6).fill(""), Array(6).fill("")]);
+  assert.equal(rows[1][4], 375);
+});
+
+test("house setup upgrades only compatible legacy headers and leaves existing owners alone", () => {
+  const { ctx, house, writes, output } = workbook();
+  const get = house.getRange;
+  const headers = ["Home equity GBP", "Owner 1 (50%)", "Foreign column"];
+  house.getLastRow = () => 2;
+  house.getRange = (r, c) =>
+    r === 1 ? { getValue: () => headers[c - 1] } : r === "B2:C2" ? { isBlank: () => false } : get(r);
+  assert.throws(() => ctx.setupHouse(), /House already/);
+  assert.equal(writes.size, 0);
+  headers[2] = "Owner 2 (50%)";
+  output.getMaxColumns = () => 38;
+  const inserts = [];
+  output.insertColumnsAfter = (col, n) => inserts.push([col, n]);
+  ctx.setupHouse();
+  assert.deepEqual(inserts, [[38, 1]]);
+  assert.equal(writes.has("B2:C2"), false);
+  assert.equal(writes.get("AM1:AM2")[0][0], "Home equity date");
+});
+
+test("Current rejects empty headers and unsafe cash precision and ignores unlabelled metadata", () => {
+  const summary = Array(column.end).fill("");
+  summary.splice(0, 4, "Total value", 0, "As of", "2024-02-29");
+  const columns = [...portfolioHeaders, ...cashHeaders];
+  const row = [...Array(portfolioHeaders.length).fill(""), "C", "Bank", "Alex", "2024-02-29", 1, ""];
+  assert.throws(() => parseSnapshotRows([summary, columns]), /Current sheet/);
+  for (const value of [1e-12, 90071992547410]) {
+    row[portfolioHeaders.length + 4] = value;
+    assert.throws(() => parseSnapshotRows([summary, columns, row]), /whole pence/);
+  }
+  row[portfolioHeaders.length + 4] = 1;
+  summary[column.expenses] = 125;
+  summary[column.full] = "2024-02-29";
+  summary[column.etfs] = "2024-02-29";
+  summary[column.since] = "2024-02-29";
+  summary.splice(column.houseLabel, 4, "Other", 500, "Alex", "Robin");
+  const read = () => parseSnapshotRows([summary, columns, row]);
+  assert.equal(read().monthlyExpenses, null);
+  assert.equal(read().house, null);
+  assert.deepEqual(read().refresh, { since: "", full: "", etfs: "" });
+  summary[column.houseLabel] = "Home equity GBP";
+  for (const names of [
+    ["Alex", " Alex "],
+    ["", "Robin"],
+  ]) {
+    summary.splice(column.owners, 2, ...names);
+    assert.equal(read().house, null);
+  }
+  summary[0] = "Unexpected";
+  assert.throws(read, /Unrecognised Current summary/);
+});
