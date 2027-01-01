@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, exportJWK, exportPKCS8, SignJWT } from "jose";
 import { parseSnapshotRows, cashForOwner, cashCoverage, sum } from "../dashboard/portfolio.ts";
+import { incomeEstimate } from "../dashboard/income.ts";
+import { column, incomeHeaders, scenarioHeaders } from "../shared/current.ts";
 import worker from "./index.ts";
 
 test("Access protects every route and only the Current range is read", async (t) => {
@@ -74,6 +76,9 @@ test("Access protects every route and only the Current range is read", async (t)
     ],
     [...Array(22).fill(""), "C2", "Shared", "Family", "2026-01-03", 50],
   ];
+  for (const row of values.slice(0, 2)) while (row.length < column.end) row.push("");
+  values[0].push(...incomeHeaders, ...scenarioHeaders);
+  values[1].push("Alex", "Robin", 100, 200, 300, 400, 800, 3, 0.5, 4, 10, 0, 20, 5);
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const target = new URL(url);
     if (target.href === issuer + "/cdn-cgi/access/certs") return Response.json({ keys: [signingKey] });
@@ -126,13 +131,17 @@ test("Access protects every route and only the Current range is read", async (t)
   const response = await request("/api/portfolio?range=Accounts", approved);
   const data = await response.json();
   assert.deepEqual(data, values);
-  const { rows, cash, monthlyExpenses } = parseSnapshotRows(data);
+  const snapshot = parseSnapshotRows(data);
+  const { rows, cash, monthlyExpenses } = snapshot;
+  const estimate = incomeEstimate(snapshot);
+  assert.equal(estimate.totals.annual, 1200.4);
+  assert.equal(estimate.dc.today.toFixed(2), "20000.00");
   assert.equal(sum(rows), 10);
   assert.equal(sum(cash), 200);
   assert.deepEqual(cashCoverage(sum(cashForOwner(cash, "Alex")), monthlyExpenses), { full: 1, half: 3 });
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.deepEqual(calls, [
     "https://oauth2.googleapis.com/token",
-    "https://sheets.googleapis.com/v4/spreadsheets/fixture/values/Current!A:AW",
+    "https://sheets.googleapis.com/v4/spreadsheets/fixture/values/Current!A:BK",
   ]);
 });

@@ -2,6 +2,7 @@ import { qualityReport, totalWarnings } from "./quality.ts";
 import { refreshStatus } from "./freshness.ts";
 import { parseSnapshot, parseSnapshotRows } from "./portfolio.ts";
 import { $, togglePrivacy, hidden, cloudflare, escape, drawWave } from "./views/display.ts";
+import { incomeLabel, renderIncome } from "./views/income.ts";
 import { renderInvestments } from "./views/investments.ts";
 import { renderCash, renderCrypto, renderHouse, renderNetWorth } from "./views/assets.ts";
 import type { Snapshot } from "../shared/types.ts";
@@ -49,8 +50,49 @@ cashPanel.id = "cash-panel";
 cashPanel.hidden = true;
 $("main").append(cashPanel);
 
+let income = false;
+let stream = "Overview";
+const streams = document.createElement("nav");
+function setupNavigation() {
+  streams.id = "streams";
+  streams.setAttribute("aria-label", "Income sections");
+  ownerNav.before(streams);
+  const areas = document.createElement("div");
+  areas.id = "areas";
+  $(".source").prepend(areas);
+  for (const name of ["Assets", "Income", "Overview", "DC", "Teachers", "State"]) {
+    const area = name === "Assets" || name === "Income";
+    const button = document.createElement("button");
+    button.dataset.name = name;
+    button.textContent = incomeLabel(name, !cloudflare);
+    button.onclick = () => {
+      if (area) income = name === "Income";
+      else stream = name;
+      window.scrollTo(0, 0);
+      render();
+    };
+    (area ? areas : streams).append(button);
+  }
+  for (const id of cloudflare ? ["#refresh"] : ["#refresh", "#import"]) {
+    const button = $(id);
+    button.setAttribute("aria-label", button.textContent!.trim());
+  }
+}
+
 function render() {
   if (!currentSnapshot) return;
+  const sample = !source && !cloudflare;
+  for (const button of document.querySelectorAll("#areas button, #streams button")) {
+    const name = button.getAttribute("data-name")!;
+    button.textContent = incomeLabel(name, sample);
+    button.setAttribute("aria-pressed", String(name === stream || name === (income ? "Income" : "Assets")));
+  }
+  streams.hidden = !income;
+  sections.hidden = ownerNav.hidden = income;
+  document
+    .querySelectorAll("#second-income, #income-assumptions, .income-heading")
+    .forEach((el) => el.remove());
+  if (income) return renderIncome(currentSnapshot, stream, cashPanel, sample);
   const { rows: allRows, cash, house, crypto: cryptoBalance } = currentSnapshot;
   const available = new Set(["Net Worth", "Investments"]);
   if (cash.length || currentSnapshot?.quality?.pending.some((p) => p.name === "Cash")) available.add("Cash");
@@ -111,6 +153,8 @@ if (cloudflare) {
   $("#source").textContent = "Google Sheets";
   $("#updated").textContent = "Loading…";
 }
+
+setupNavigation();
 
 function showRefreshStatus(attempt?: string) {
   const lastRefresh = currentSnapshot?.refresh;
@@ -178,6 +222,7 @@ function showQuality() {
 }
 
 setInterval(() => {
+  if (income) return;
   if (section === "Crypto" && currentSnapshot)
     renderCrypto(currentSnapshot, owner, cashPanel, !source && !cloudflare);
   showQuality();
@@ -236,26 +281,27 @@ $("#privacy").onclick = () => {
   render();
 };
 
-if (!cloudflare) $("#import").onclick = () => $("dialog").showModal();
-$("#close").onclick = () => $("dialog").close();
-$("#sample").onclick = () => {
-  $("dialog").close();
-  load(null);
-};
-$("#choose").onclick = async () => {
-  $("dialog").close();
-  if (!("showOpenFilePicker" in window)) return $("#file").click();
-  try {
-    const [handle] = await (window.showOpenFilePicker as () => Promise<FileSystemFileHandle[]>)();
-    await load(handle);
-  } catch (error) {
-    if (!(error instanceof Error) || error.name !== "AbortError") $("#file").click();
-  }
-};
-$("#file").onchange = (event) => {
-  if (!(event.target instanceof HTMLInputElement)) return;
-  if (event.target.files?.length) load(event.target.files[0]);
-  event.target.value = "";
-};
-
+if (!cloudflare) {
+  $("#import").onclick = () => $("dialog").showModal();
+  $("#close").onclick = () => $("dialog").close();
+  $("#sample").onclick = () => {
+    $("dialog").close();
+    load(null);
+  };
+  $("#choose").onclick = async () => {
+    $("dialog").close();
+    if (!("showOpenFilePicker" in window)) return $("#file").click();
+    try {
+      const [handle] = await (window.showOpenFilePicker as () => Promise<FileSystemFileHandle[]>)();
+      await load(handle);
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "AbortError") $("#file").click();
+    }
+  };
+  $("#file").onchange = (event) => {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    if (event.target.files?.length) load(event.target.files[0]);
+    event.target.value = "";
+  };
+}
 load(null);

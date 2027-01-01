@@ -11,6 +11,7 @@ export const scripts = [
   "Cash",
   "Crypto",
   "House",
+  "Income",
   "Edits",
   "Balances",
   "Fees",

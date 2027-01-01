@@ -86,6 +86,7 @@ export interface Check {
 }
 
 export interface Snapshot {
+  income?: string[];
   rows: Holding[];
   cash: CashAccount[];
   monthlyExpenses: number | null;

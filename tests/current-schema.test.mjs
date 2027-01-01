@@ -1,12 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appsScript } from "./apps-script.mjs";
-import { column, currentRange, cashHeaders, portfolioHeaders } from "../shared/current.ts";
+import {
+  column,
+  currentRange,
+  incomeHeaders,
+  scenarioHeaders,
+  cashHeaders,
+  portfolioHeaders,
+} from "../shared/current.ts";
 import { parseSnapshotRows } from "../dashboard/portfolio.ts";
 
 test("Current blocks fit the exact read-only Worker range", () => {
-  assert.equal(currentRange, "Current!A:AW");
+  assert.equal(currentRange, "Current!A:BK");
   assert.equal(column.end, 26 + 23);
+  assert.equal(column.end + incomeHeaders.length + scenarioHeaders.length, 2 * 26 + 11);
   assert.equal(column.expensesLabel, portfolioHeaders.length);
   assert.equal(column.owners + 2, column.crypto);
 });

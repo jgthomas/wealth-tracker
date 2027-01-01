@@ -35,7 +35,8 @@ export const formatDate = (d: string) =>
 
 export const cloudflare = import.meta.env.MODE === "cloudflare";
 const canvas = $("canvas");
-export function drawWave() {
+export function drawWave(target = canvas) {
+  const canvas = target;
   const w = (canvas.width = canvas.clientWidth * 2);
   const h = (canvas.height = canvas.clientHeight * 2);
   const ctx = canvas.getContext("2d")!;
@@ -57,4 +58,4 @@ export function drawWave() {
     ctx.stroke();
   }
 }
-new ResizeObserver(drawWave).observe(canvas);
+new ResizeObserver(() => drawWave()).observe(canvas);

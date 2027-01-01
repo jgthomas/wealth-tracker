@@ -1,0 +1,103 @@
+import type { Snapshot } from "../shared/types.ts";
+import { portfolio, wrapperType } from "./portfolio.ts";
+
+export const relevantValuationFactor = 20;
+export function rvfValuation(annual: number | null) {
+  return annual === null ? null : annual * relevantValuationFactor;
+}
+
+export function dcEquivalent(annual: number | null, settings: string[]) {
+  if (settings.length !== 4 || settings.some((v) => !/^-?\d+(?:\.\d+)?$/.test(v.trim()))) return null;
+  const [years, growth, drawdown, withdrawal] = settings.map((v, i) => Number(v) / (i ? 100 : 1));
+  if (
+    !Number.isInteger(years) ||
+    years < 0 ||
+    years > 100 ||
+    growth <= -1 ||
+    growth > 1 ||
+    drawdown < 0 ||
+    drawdown >= 1 ||
+    withdrawal <= 0 ||
+    withdrawal > 1
+  )
+    return null;
+  const multiple = 1 / (withdrawal * (1 - drawdown) * (1 + growth) ** years);
+  if (!Number.isSafeInteger(Math.round(multiple * (annual || 1) * 100))) return null;
+  return { years, growth, drawdown, withdrawal, multiple, today: annual === null ? null : annual * multiple };
+}
+
+function amount(cell?: string) {
+  const text = cell?.trim();
+  if (!text || !/^\d+(?:\.\d+)?$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isSafeInteger(Math.round(value * 100)) ? value : null;
+}
+
+export function incomeEstimate(snapshot: Snapshot, sample = false) {
+  const fields = snapshot.income;
+  const first = (sample ? "Alex" : (fields?.[0] ?? "")).trim();
+  const second = (sample ? "Robin" : (fields?.[1] ?? "")).trim();
+  if (!first || !second || first === second) return null;
+  const [state1, forecast1, state2, forecast2, teachers, base, step, count] = sample
+    ? [11200, 12500, 9600, 12100, 5000, 3, 0.5, 4]
+    : Array.from({ length: 8 }, (_, i) => amount(fields?.[i + 2]));
+  const owner = first;
+  const holdings = owner ? snapshot.rows.filter((row) => row.owner === owner) : [];
+  const eligible = holdings.filter((row) => wrapperType(row) !== "Other");
+  const pot = eligible.length ? portfolio(eligible).total : null;
+  const isaPot = eligible.length
+    ? portfolio(eligible.filter((row) => wrapperType(row) === "ISA")).total
+    : null;
+  const percentages: number[] = [];
+  if (
+    base &&
+    step &&
+    count &&
+    Number.isInteger(count) &&
+    count <= 100 &&
+    base >= 0.01 &&
+    step >= 0.01 &&
+    step <= 100 &&
+    base + step * (count - 1) <= 100
+  ) {
+    for (let i = 0; i < count; i++) {
+      const rate = Number((base + i * step).toFixed(8));
+      percentages.push(rate);
+    }
+  }
+  const rate = percentages.find((value) => value === 4) ?? percentages[0];
+  const rates =
+    pot === null ? [] : percentages.map((rate) => ({ rate, annual: Math.round(pot * rate) / 100 }));
+  const selected = rates.find((row) => row.rate === rate);
+  const isa = isaPot !== null && rate ? Math.round(isaPot * rate) / 100 : null;
+  const dc = selected?.annual ?? null;
+  // Allocate the rounding penny to the pension so the split matches the DC page.
+  const pension = dc !== null && isa !== null ? Math.round((dc - isa) * 100) / 100 : null;
+  const totals =
+    dc !== null && teachers !== null && state1 !== null && state2 !== null
+      ? {
+          first: dc + state1,
+          second: teachers + state2,
+          state: state1 + state2,
+          teachers,
+          annual: dc + state1 + teachers + state2,
+        }
+      : null;
+  return {
+    first,
+    second,
+    state1,
+    state2,
+    forecast1,
+    forecast2,
+    teachers,
+    dc: dcEquivalent(teachers, sample ? ["23", "1.6", "30", "4"] : (fields?.slice(10) ?? [])),
+    pot,
+    rates,
+    selected,
+    rate,
+    isa,
+    pension,
+    totals,
+  };
+}

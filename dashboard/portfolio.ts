@@ -1,4 +1,11 @@
-import { column, investmentHeaders, cashHeaders, cryptoHeaders } from "../shared/current.ts";
+import {
+  column,
+  investmentHeaders,
+  cashHeaders,
+  cryptoHeaders,
+  incomeHeaders,
+  scenarioHeaders,
+} from "../shared/current.ts";
 import type { Holding, Snapshot, CashAccount, House, Token, CryptoRow } from "../shared/types.ts";
 type Valued = { value: number | null };
 import { readQuality } from "./quality.ts";
@@ -195,7 +202,13 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
     summary[column.expensesLabel] === "Base expenses GBP/month" ? summary[column.expenses] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
   const house = parseHouse(summary, columns);
+  const scenarioStart = column.end + incomeHeaders.length;
+  const hasScenario = scenarioHeaders.every((label, i) => summary[scenarioStart + i] === label);
+  const hasIncome = incomeHeaders.every((label, i) => summary[column.end + i] === label);
   return {
+    ...(hasIncome
+      ? { income: columns.slice(column.end, scenarioStart + (hasScenario ? scenarioHeaders.length : 0)) }
+      : {}),
     rows,
     cash,
     house,
@@ -224,6 +237,12 @@ export function groups(key: "account" | "provider" | "symbol" | "type", items: H
   })).sort((a, b) => b.value - a.value);
 }
 
+export function wrapperType(row: Holding) {
+  const wrapper = (row.wrapper || row.type || "").trim();
+  if (["Pension", "SIPP", "Workplace pension"].includes(wrapper)) return "Pension";
+  return /\bISA$/i.test(wrapper) ? "ISA" : "Other";
+}
+
 export function accountSplit(rows: Holding[]) {
   const pensions = { label: "Pension", colour: "var(--pension)", value: 0 };
   const isas = {
@@ -233,10 +252,10 @@ export function accountSplit(rows: Holding[]) {
   };
   const other = { label: "Other", colour: "#899aa8", value: 0 };
   for (const row of rows) {
-    const wrapper = row.wrapper || row.type;
-    if (["Pension", "SIPP", "Workplace pension"].includes(wrapper)) {
+    const wrapper = wrapperType(row);
+    if (wrapper === "Pension") {
       pensions.value += row.value ?? 0;
-    } else if (/\bISA$/i.test(wrapper.trim())) {
+    } else if (wrapper === "ISA") {
       isas.value += row.value ?? 0;
     } else {
       other.value += row.value ?? 0;
