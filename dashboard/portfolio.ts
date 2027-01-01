@@ -225,7 +225,7 @@ export function groups(key: "account" | "provider" | "symbol" | "type", items: H
 }
 
 export function accountSplit(rows: Holding[]) {
-  const pensions = { label: "Pension", colour: "#292933", value: 0 };
+  const pensions = { label: "Pension", colour: "var(--pension)", value: 0 };
   const isas = {
     label: "ISA",
     colour: "#f5ce36",

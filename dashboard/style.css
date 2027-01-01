@@ -14,6 +14,7 @@
   --line: #e2e8ea;
   --teal: #10796e;
   --surface: white;
+  --pension: #9980fa;
   --hero-start: #291637;
   --hero-end: #593271;
   --wave: #d5a3ff;
@@ -609,6 +610,7 @@ dialog::backdrop {
   background: #0d161d;
   color: #edf5f7;
   --surface: #17242d;
+  --pension: #a18aff;
   --line: #30414b;
   --muted: #afc1cb;
   --teal: #64dcc5;
@@ -657,8 +659,8 @@ dialog::backdrop {
   outline: 1px solid #ffffff42;
 }
 
-.fees { --fee-colour: #ad303c }
-[data-theme="dark"] .fees { --fee-colour: #ff939a }
+.fees { --fee-colour: #da190b }
+[data-theme="dark"] .fees { --fee-colour: #ff5345 }
 .fee-metrics {
   display:grid;
   grid-template-columns:repeat(3,1fr);
