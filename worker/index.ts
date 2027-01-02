@@ -141,7 +141,12 @@ export default {
         });
       }
     }
-    if (path !== "/" && path !== "/index.html" && path !== "/apple-touch-icon.png" && !path.startsWith("/assets/"))
+    if (
+      path !== "/" &&
+      path !== "/index.html" &&
+      path !== "/apple-touch-icon.png" &&
+      !path.startsWith("/assets/")
+    )
       return new Response(null, { status: 404, headers });
     const asset = await env.ASSETS.fetch(request);
     const result = new Response(asset.body, asset);
