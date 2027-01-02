@@ -64,6 +64,13 @@ function parseDate(date: string) {
   return iso;
 }
 
+// General-format cells can expose a Sheets day serial in both CSV and API rows.
+function localSalesDate(value: string) {
+  if (/^\d{5}$/.test(value))
+    return new Date(Date.UTC(1899, 11, 30 + Number(value))).toISOString().slice(0, 10);
+  return parseDate(value);
+}
+
 export function parseCurrent(text: string) {
   return parseSnapshot(text).rows;
 }
@@ -205,6 +212,20 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
     summary[column.expensesLabel] === "Base expenses GBP/month" ? summary[column.expenses] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
   const house = parseHouse(summary, columns, data.slice(header, header + 4));
+  const salesHeader = data.findIndex((row) => row[houseRangeStart] === "Local sales checked");
+  if (house && salesHeader >= 0) {
+    const checked = data[salesHeader][houseRangeStart + 1];
+    if (checked && checked !== "0") {
+      const sales = data.slice(salesHeader + 2, salesHeader + 12).flatMap((row) => {
+        const [date, type, price] = row.slice(houseRangeStart, houseRangeStart + 3);
+        if (!date && !type && !price) return [];
+        if (!["Semi-detached", "Terraced"].includes(type) || !number(price))
+          throw Error("Check local sales in House.");
+        return [{ date: localSalesDate(date), type, price: number(price) }];
+      });
+      if (sales.length) house.local = { checked: localSalesDate(checked), sales };
+    }
+  }
   const scenarioStart = column.end + incomeHeaders.length;
   const hasScenario = scenarioHeaders.every((label, i) => summary[scenarioStart + i] === label);
   const annuityStart = scenarioStart + scenarioHeaders.length;
@@ -335,6 +356,7 @@ function parseHouse(summary: string[], columns: string[], lines: string[][]): Ho
       if (!sale || !value || !number(sale)) return [];
       return [
         {
+          scenario: i + 1,
           sale: number(sale),
           equity: value.startsWith("-") ? -number(value.slice(1)) : number(value),
           selected: selected === i + 1,

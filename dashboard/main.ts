@@ -91,7 +91,9 @@ function render() {
   streams.hidden = !income;
   sections.hidden = ownerNav.hidden = income;
   document
-    .querySelectorAll("#house-range, #second-income, .state-forecast, #income-assumptions, .income-heading")
+    .querySelectorAll(
+      "#halifax, #local-sales, #house-range, #second-income, .state-forecast, #income-assumptions, .income-heading",
+    )
     .forEach((el) => el.remove());
   if (income) return renderIncome(currentSnapshot, stream, cashPanel, sample, includeTeachers);
   const { rows: allRows, cash, house, crypto: cryptoBalance } = currentSnapshot;
@@ -271,7 +273,18 @@ async function load(next: Source) {
       snapshot = parseSnapshot(await (await fetch("/sample.csv", { cache: "no-store" })).text());
     }
     if (!cloudflare && !file && snapshot.house) {
-      snapshot.house.scenarios = [195000, 220000, 240000, 265000].map((equity) => ({
+      snapshot.house.local = {
+        checked: "2026-12-05",
+        sales: [410000, 392000, 422000, 405000, 388000, 416000, 399000, 378000, 395000, 401000].map(
+          (price, i) => ({
+            price,
+            date: new Date(Date.UTC(2026, 10 - 3 * i, 12)).toISOString().slice(0, 10),
+            type: i % 3 ? "Terraced" : "Semi-detached",
+          }),
+        ),
+      };
+      snapshot.house.scenarios = [195000, 220000, 240000, 265000].map((equity, i) => ({
+        scenario: i + 1,
         sale: equity + 160000,
         equity,
         selected: equity === snapshot.house!.equity,

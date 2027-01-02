@@ -74,3 +74,68 @@ function setupHouse() {
     lock.releaseLock();
   }
 }
+
+// Keep address inputs in House only. Reuse the scenario columns below row 5.
+function setupLocalSales() {
+  const book = trackerBook_();
+  const sheet = book.getSheetByName('House');
+  const output = book.getSheetByName('Current').getRange('BN7:BP18');
+  if (!sheet.getRange('A12:C25').isBlank() && sheet.getRange('A12').getValue() !== 'Street (private)')
+    throw Error('House A12:C25 already contains data.');
+  if (!output.isBlank() && output.getCell(1,1).getValue() !== 'Local sales checked')
+    throw Error('Current BN7:BP18 already contains data.');
+  sheet.getRange('A12:C12').setValues([['Street (private)', 'Town (private)', 'Sales limit']]);
+  sheet.getRange('A13:C13').setBackground('#e1f4ee');
+  if (sheet.getRange('C13').isBlank()) sheet.getRange('C13').setValue(10);
+  sheet.getRange('A15:C15').setValues([['Sale date','Property type','Price paid GBP']]);
+  sheet.getRange('A16:A25').setNumberFormat('@');
+  sheet.getRange('C16:C25').setNumberFormat('£#,##0');
+  output.setValues([['Local sales checked','=House!B14',''],['Sale date','Property type','Price paid GBP'],
+    ...Array.from({length:10}, (_,i) => ['A','B','C'].map(c =>
+      '=IF(House!A' + (16+i) + '="","",House!' + c + (16+i) + ')'))]);
+  output.setNumberFormat('General');
+}
+
+function localSales_(rows, street, town, limit) {
+  const seen = new Set();
+  const sales = [];
+  for (const row of rows) {
+    if (row[9] !== street || row[11] !== town || row[14] !== 'A' ||
+        !['S','T'].includes(row[4]) || seen.has(row[0])) continue;
+    if (!row[0] || !/^\d{4}-\d{2}-\d{2}$/.test(row[2]) || !Number.isSafeInteger(+row[1]) || +row[1] <= 0)
+      throw Error('Invalid Land Registry transaction.');
+    seen.add(row[0]);
+    sales.push([row[2], row[4] === 'S' ? 'Semi-detached' : 'Terraced', +row[1]]);
+  }
+  if (!sales.length) throw Error('No matching standard sales. Check the street and postal town in House.');
+  return sales.sort((a,b) => b[0].localeCompare(a[0])).slice(0,limit);
+}
+
+function refreshLocalSales() {
+  const sheet = trackerBook_().getSheetByName('House');
+  const inputs = () => sheet.getRange('A13:C13').getDisplayValues()[0].map(v => v.trim().toUpperCase());
+  const config = inputs();
+  const [street,town,count] = config;
+  if (!street || !town || !Number.isInteger(+count) || +count < 1 || +count > 10)
+    throw Error('Enter street, postal town and a limit of 1–10 in House A13:C13.');
+  const url = 'https://landregistry.data.gov.uk/app/ppd/ppd_data.csv?street=' +
+    encodeURIComponent(street) + '&town=' + encodeURIComponent(town) + '&limit=all';
+  let response;
+  try {
+    response = UrlFetchApp.fetch(url, {muteHttpExceptions:true});
+  } catch {
+    throw Error('Land Registry connection failed.');
+  }
+  if (response.getResponseCode() !== 200) throw Error('Land Registry HTTP ' + response.getResponseCode());
+  const sales = localSales_(Utilities.parseCsv(response.getContentText()), street, town, +count);
+  if (inputs().some((v,i) => v !== config[i])) throw Error('House settings changed. Refresh again.');
+  while (sales.length < 10) sales.push(['','','']);
+  sheet.getRange('A14:C25').setValues([
+    ['Local sales checked',Utilities.formatDate(new Date(),'Europe/London','yyyy-MM-dd'),''],
+    ['Sale date','Property type','Price paid GBP'], ...sales]);
+}
+
+function installLocalSalesTrigger() {
+  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'refreshLocalSales'))
+    ScriptApp.newTrigger('refreshLocalSales').timeBased().onMonthDay(5).atHour(7).create();
+}

@@ -282,3 +282,88 @@ test("House selection reconciles with the summary even with negative or zero equ
     assert.throws(read, /selected sale/);
   }
 });
+
+test("Local sales select latest unique standard terraces and semis on the exact street", () => {
+  const ctx = appsScript();
+  const sale = (id, date, type = "T", street = "HIGH ROAD", town = "TEST TOWN", category = "A") => [
+    id,
+    "250000",
+    date,
+    "",
+    type,
+    "",
+    "",
+    "",
+    "",
+    street,
+    "",
+    town,
+    "",
+    "",
+    category,
+  ];
+  const rows = [
+    sale("1", "2024-01-01"),
+    sale("2", "2025-01-01", "S"),
+    sale("2", "2025-01-01", "S"),
+    sale("3", "2026-01-01"),
+    sale("4", "2026-02-01", "D"),
+    sale("5", "2026-03-01", "T", "HIGH ROAD EAST"),
+    sale("6", "2026-04-01", "T", "HIGH ROAD", "OTHER"),
+    sale("7", "2026-05-01", "T", "HIGH ROAD", "TEST TOWN", "B"),
+  ];
+  const read = (limit) =>
+    Array.from(ctx.localSales_(rows, "HIGH ROAD", "TEST TOWN", limit), (row) => Array.from(row));
+  assert.deepEqual(read(2), [
+    ["2026-01-01", "Terraced", 250000],
+    ["2025-01-01", "Semi-detached", 250000],
+  ]);
+  assert.equal(read(10).length, 3);
+  let result;
+  ctx.trackerBook_ = () => ({
+    getSheetByName: () => ({
+      getRange: () => ({
+        getDisplayValues: () => [["High Road", "Test Town", "2"]],
+        setValues: (data) => {
+          result = data;
+        },
+      }),
+    }),
+  });
+  ctx.Utilities.parseCsv = () => rows;
+  let code = 503;
+  ctx.UrlFetchApp = {
+    fetch: (url) => {
+      assert.match(url, /street=HIGH%20ROAD&town=TEST%20TOWN&limit=all/);
+      return { getResponseCode: () => code, getContentText: () => "" };
+    },
+  };
+  assert.throws(() => ctx.refreshLocalSales(), /503/);
+  code = 200;
+  ctx.refreshLocalSales();
+  assert.equal(result.length, 12);
+  assert.equal(result[2][0], "2026-01-01");
+  assert.equal(result[4][0], "");
+  const saved = result;
+  rows.length = 0;
+  assert.throws(() => ctx.refreshLocalSales(), /No matching/);
+  assert.equal(result, saved);
+});
+
+test("Local sales accept Sheets day serials in CSV and raw Worker rows", () => {
+  const summary = Array(68).fill("");
+  summary.splice(0, 2, "Total value", 0);
+  summary.splice(column.houseLabel, 4, "Home equity GBP", 100, "Alex", "Robin");
+  for (const checked of [46389, "46389", "2027-01-02", "02/01/2027"]) {
+    const rows = [summary, [...portfolioHeaders], [], [], []];
+    rows[2][65] = "Local sales checked";
+    rows[2][66] = checked;
+    rows[3][65] = "Sale date";
+    rows[4][65] = 46388;
+    rows[4][66] = "Terraced";
+    rows[4][67] = 200000;
+    const local = parseSnapshotRows(rows).house.local;
+    assert.equal(local.checked, "2027-01-02");
+    assert.equal(local.sales[0].date, "2027-01-01");
+  }
+});

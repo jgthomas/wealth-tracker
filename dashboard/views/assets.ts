@@ -170,11 +170,26 @@ export function renderHouse({ house }: Snapshot, owner: string, sample: boolean)
     amount !== null && house?.date ? "House last updated " + formatDate(house.date) : "No update for now";
   $("#overview").hidden = false;
   if (amount !== null && house?.scenarios) {
+    const estimates = document.createElement("section");
+    estimates.id = "halifax";
+    const ordered = [...house.scenarios].sort((a, b) => a.scenario - b.scenario);
+    const [pessimistic, ...range] = ordered;
+    const compact = (sale: number) => (hidden ? money(sale) : "£" + saleThousands.format(sale / 1000) + "k");
+    const rounded = (value: number) => compact(Math.round(value / 1000) * 1000);
+    estimates.innerHTML = `<h2>Halifax House Price Index · Estimates</h2>
+      <p class="sales-caption">${sample ? "Illustrative sale price estimates" : "Estimated sale prices"} with equity below</p>
+      <div>${range
+        .map(({ sale, equity }, i) => {
+          const share = owner ? equity / 2 : equity;
+          return `<div><span>${["Lower", "Central", "Higher"][i]}</span><strong>${rounded(sale)}</strong><small>${rounded(share)}</small></div>`;
+        })
+        .join("")}</div>`;
     const chart = document.createElement("section");
     chart.id = "house-range";
     if (!hidden && house.scenarios.some(({ sale }) => saleThousands.format(sale / 1000).length > 5))
       chart.classList.add("wide-prices");
-    chart.innerHTML = `<h2>Equity by sale price</h2>
+    chart.innerHTML = `<h2>Our valuation judgement</h2>
+      <p class="sales-caption">Equity by sale price, informed by the Halifax estimates${house.local ? " and local Land Registry sales" : ""}. The ${compact(pessimistic.sale)} scenario is our pessimistic case.</p>
       <div class="sale-line">${house.scenarios
         .map(
           ({ sale, equity, selected }) => `
@@ -186,14 +201,42 @@ export function renderHouse({ house }: Snapshot, owner: string, sample: boolean)
         )
         .join("")}</div>
       <div class="sale-key">Sale price${house.scenarios.some((item) => item.selected) ? " · Highlighted point used in totals" : " · Manual equity used in totals"}</div>`;
-    if (!sample) {
-      const note = document.createElement("p");
-      note.className = "sale-key";
-      const low = hidden ? "" : "£" + saleThousands.format(house.scenarios[0].sale / 1000) + "k ";
-      note.textContent = `Sale prices are based on the Halifax House Price Index, with an additional pessimistic ${low}scenario.`;
-      chart.append(note);
+    $("#house-art").before(chart, estimates);
+  }
+  if (amount !== null && house?.local) {
+    const { checked, sales } = house.local;
+    const prices = sales.map((s) => s.price).sort((a, b) => a - b);
+    const n = prices.length;
+    const mean = prices.reduce((sum, v) => sum + v, 0) / n;
+    const median = (prices[Math.floor((n - 1) / 2)] + prices[Math.floor(n / 2)]) / 2;
+    const selected = house.scenarios?.find((s) => s.selected)?.sale;
+    const stats: [string, string][] = [
+      ["Median", money(median)],
+      ["Lowest", money(prices[0])],
+      ["Highest", money(prices[n - 1])],
+    ];
+    if (selected) {
+      const delta = mean - selected;
+      stats.push(
+        ["Selected sale price", money(selected)],
+        [
+          "Average vs selected",
+          hidden
+            ? money(delta)
+            : (delta > 0 ? "+" : "") + money(delta) + " (" + ((100 * delta) / selected).toFixed(1) + "%)",
+        ],
+      );
     }
-    $("#house-art").before(chart);
+    const card = document.createElement("section");
+    card.id = "local-sales";
+    card.innerHTML = `<h2>HM Land Registry · Real local sales</h2>
+      <p class="sales-caption">Average price paid · ${n} ${n === 1 ? "sale" : "sales"}</p><strong>${money(mean)}</strong>
+      <p class="sales-caption">${formatDate(sales[n - 1].date)} – ${formatDate(sales[0].date)}</p>
+      <dl>${stats.map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join("")}</dl>
+      <details><summary><i data-lucide="chevron-down"></i>View individual sales</summary>
+      ${sales.map((s) => `<div>${formatDate(s.date)} <span>${escape(s.type)}</span> <b>${money(s.price)}</b></div>`).join("")}</details>
+      <p class="sales-caption">${sample ? "Illustrative data" : "Contains HM Land Registry data © Crown copyright and database right " + checked.slice(0, 4) + ". Checked " + formatDate(checked)} · Comparison only</p>`;
+    $("#house-art").before(card);
   }
   $("#total-label").textContent = "Home equity value";
   $("#total").textContent = amount === null ? "I just play here" : money(amount);
