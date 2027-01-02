@@ -96,18 +96,19 @@ export function renderCrypto(
   icons();
 }
 
-function coverageSummary(total: number, monthlyExpenses: number | null) {
+function coverageCard(title: string, total: number, monthlyExpenses: number | null) {
   const coverage = cashCoverage(total, monthlyExpenses);
   if (!coverage) return "";
   const months = (n: number) => (hidden ? "•••" : n + (n === 1 ? " month" : " months"));
-  return `<section><h2>Emergency coverage</h2><div class="coverage">
+  return `<section><h2>${title}</h2><div class="coverage">
     <div>Monthly expenses<b>${money(monthlyExpenses!)}</b></div>
     <div>All expenses<b>${months(coverage.full)}</b></div>
     <div>My half<b>${months(coverage.half)}</b></div>
   </div></section>`;
 }
 
-export function renderCash({ cash, monthlyExpenses }: Snapshot, owner: string, cashPanel: HTMLElement) {
+export function renderCash(snapshot: Snapshot, owner: string, cashPanel: HTMLElement) {
+  const { cash, monthlyExpenses, cutBackExpenses, billsOnlyExpenses } = snapshot;
   const tracked = cashForOwner(cash, owner);
   $("h1").textContent = owner ? owner + "’s cash" : "Cash overview";
   $("#overview").hidden = false;
@@ -131,14 +132,18 @@ export function renderCash({ cash, monthlyExpenses }: Snapshot, owner: string, c
   }
   const accounts = tracked.filter((item) => item.value > 0);
   const total = cashTotal(accounts);
+  const cards =
+    coverageCard("Current spending", total, monthlyExpenses) +
+    coverageCard("Cut back", total, cutBackExpenses) +
+    coverageCard("Bills only", total, billsOnlyExpenses);
+  const coverage = cards ? '<h2 class="income-heading">Emergency coverage</h2>' + cards : "";
   const colour = (item: CashAccount) => categoryColour("provider", item.accountId, item);
   $("#balances").hidden = true;
   $("#total").textContent = money(total);
   $("#counts").textContent = accounts.length + (accounts.length === 1 ? " account" : " accounts");
   if (!accounts.length) {
     cashPanel.innerHTML =
-      "<section><h2>Account balances</h2>All cash balances are zero.</section>" +
-      coverageSummary(total, monthlyExpenses);
+      "<section><h2>Account balances</h2>All cash balances are zero.</section>" + coverage;
     icons();
     return;
   }
@@ -153,7 +158,7 @@ export function renderCash({ cash, monthlyExpenses }: Snapshot, owner: string, c
       <td>${percent(item.value, total).toFixed(1)}%</td><td>${money(item.value)}</td></tr>`,
       )
       .join("")}</tbody>
-    </table></div></section>` + coverageSummary(total, monthlyExpenses);
+    </table></div></section>` + coverage;
   icons();
 }
 

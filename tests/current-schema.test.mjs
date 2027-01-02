@@ -50,7 +50,7 @@ function workbook() {
     setColumnWidth() {},
     getRange(ref, c, h, w) {
       if (typeof ref === "number") return range([ref, c, h, w].join(","));
-      if (["W1:X1", "Y1:AB1", "AM1:AM2", "BN1:BP5"].includes(ref)) return range(ref);
+      if (["AX4:AY5", "W1:X1", "Y1:AB1", "AM1:AM2", "BN1:BP5"].includes(ref)) return range(ref);
       return chain;
     },
   };
@@ -64,7 +64,13 @@ function workbook() {
   };
   const cash = {
     getLastRow: () => 2,
-    getRange: () => ({ isBlank: () => false, getValues: () => [["Base expenses GBP/month"], [125]] }),
+    getRange: () => ({
+      isBlank: () => false,
+      getValues: () => [
+        ["Current spending GBP/month", "Cut back GBP/month", "Bills only GBP/month"],
+        [125, 90.75, 50],
+      ],
+    }),
     getDataRange: () => ({
       getValues: () => [[...cashHeaders], ["c1", "Bank", "Alex", "2024-02-29", 375, "#abcdef"]],
     }),
@@ -112,14 +118,18 @@ test("cash and house writers use the expected Current slots without overlapping"
     summary,
     columns,
     [...Array(portfolioHeaders.length).fill(""), ...balance],
+    ...writes.get("AX4:AY5").map((row) => [...Array(column.end).fill(""), ...row]),
   ]);
   assert.equal(result.monthlyExpenses, 125);
+  assert.equal(result.cutBackExpenses, 90.75);
+  assert.equal(result.billsOnlyExpenses, 50);
   assert.equal(result.cash[0].value, 375);
   assert.deepEqual(result.house, { equity: 200, owners: ["Alex", "Robin"], date: "2024-02-29" });
 });
 
 test("writers reject reserved ranges containing unrelated values before overwriting them", () => {
   for (const [ref, pattern, writer] of [
+    ["AX4:AY5", /AX4:AY5/, "refreshCash"],
     ["W1:X1", /W1:X1/, "refreshCash"],
     ["Y1:AB1", /Y1:AB1/, "setupHouse"],
     ["AM1:AM2", /AM1:AM2/, "setupHouse"],
@@ -196,9 +206,26 @@ test("cash rollover clears obsolete rows and preserves the one-penny expense bou
     return result;
   };
   const label = "Base expenses GBP/month";
-  cash.getRange = () => ({ isBlank: () => false, getValues: () => [[label], [0.01]] });
+  cash.setColumnWidths = () => {};
+  const chain = new Proxy({}, { get: () => () => chain });
+  cash.getRange = (ref) =>
+    ref === "H1:J2"
+      ? {
+          getValues: () => [
+            [label, "", ""],
+            [0.01, "", ""],
+          ],
+        }
+      : ref === "H1:J1"
+        ? {
+            setValues(values) {
+              writes.set(ref, structuredClone(values));
+              return chain;
+            },
+          }
+        : chain;
   ctx.refreshCash();
-  assert.deepEqual(inserts, [[25, 3]]);
+  assert.deepEqual(inserts, [[25, 26]]);
   assert.deepEqual(writes.get("W1:X1"), [[label, 0.01]]);
   const rows = writes.get("2,23,4,6");
   assert.deepEqual(rows.slice(2), [Array(6).fill(""), Array(6).fill("")]);

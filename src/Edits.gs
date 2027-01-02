@@ -30,7 +30,7 @@ function trackerEdited(event) {
   const name = sheet.getName();
   if (name === 'RefreshLog' && event.source.getId() === trackerBook_().getId()) return approveQuote_(event);
   const width = new Map([['Accounts', 9], ['Instruments', 18], ['Crypto', 4], ['Cash', 6], ['Owners', 4], ['Holdings', 4], ['Balances', 4], ['Fees', 7]]).get(name);
-  const expenseEdit = name === 'Cash' && range.getColumn() <= 8 && range.getLastColumn() >= 8 &&
+  const expenseEdit = name === 'Cash' && range.getColumn() <= 10 && range.getLastColumn() >= 8 &&
     range.getRow() <= 2 && range.getLastRow() >= 2;
   if (!width || range.getLastRow() < 2 || (range.getColumn() > width && !expenseEdit)) return;
   if (event.source.getId() !== trackerBook_().getId()) return;

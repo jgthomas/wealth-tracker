@@ -211,6 +211,14 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
   const expenses =
     summary[column.expensesLabel] === "Base expenses GBP/month" ? summary[column.expenses] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
+  // Current!AX4:AY5 sits below the income settings. Older exports omit it.
+  const budgets = data.findIndex(
+    (row) => row[column.end] === "Cut back GBP/month" && row[column.end + 1] === "Bills only GBP/month",
+  );
+  const extraExpense = (offset: number) => {
+    const value = budgets < 0 ? "" : data[budgets + 1]?.[column.end + offset];
+    return value?.trim() ? cashAmount(value) : null;
+  };
   const house = parseHouse(summary, columns, data.slice(header, header + 4));
   const salesHeader = data.findIndex((row) => row[houseRangeStart] === "Local sales checked");
   if (house && salesHeader >= 0) {
@@ -244,6 +252,8 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
     quality,
     crypto: parseCrypto(summary, data.slice(header)),
     monthlyExpenses,
+    cutBackExpenses: extraExpense(0),
+    billsOnlyExpenses: extraExpense(1),
     refresh: {
       full: summary[column.fullLabel] === "Full refresh" ? summary[column.full] : "",
       etfs: summary[column.etfLabel] === "ETF refresh" ? summary[column.etfs] : "",

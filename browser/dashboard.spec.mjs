@@ -464,3 +464,36 @@ test("House sale scenarios follow CSV selection, ownership and privacy", async (
   await page.locator("#owners").getByText("Alex").click();
   await expect(page.locator("#house-art")).toBeHidden();
 });
+
+test("Cash coverage uses each monthly budget independently and hides blank scenarios", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Cash", exact: true }).click();
+  const values = page.locator("#cash-panel .coverage b");
+  await expect(values).toHaveText([
+    "£2,600.00",
+    "17 months",
+    "34 months",
+    "£2,000.00",
+    "22 months",
+    "45 months",
+    "£1,500.00",
+    "30 months",
+    "60 months",
+  ]);
+  const rows = Papa.parse(readFileSync(sample, "utf8")).data;
+  rows[4][49] = "";
+  rows[4][50] = "£1,800.00";
+  await page
+    .locator("#file")
+    .setInputFiles({ name: "cash.csv", mimeType: "text/csv", buffer: Buffer.from(Papa.unparse(rows)) });
+  await expect(values).toHaveText([
+    "£2,600.00",
+    "17 months",
+    "34 months",
+    "£1,800.00",
+    "25 months",
+    "50 months",
+  ]);
+  await page.locator("#privacy").click();
+  await expect(values).toHaveText(["••••••", "•••", "•••", "••••••", "•••", "•••"]);
+});

@@ -1,4 +1,4 @@
-// Cash uses Current!W:AB so it can refresh independently of investment rows.
+// Cash uses Current!W:AB and AX4:AY5 so it can refresh independently of investment rows.
 function refreshCash() {
   updateCash_(false);
 }
@@ -27,17 +27,26 @@ function updateCash_(editing) {
       sheet.getRange('D1').setNote('Append a new row with the same ID for each change. Run refreshCash before exporting Current.');
     }
     const label = 'Base expenses GBP/month';
-    const setting = sheet.getRange('H1:H2');
-    if (setting.isBlank()) {
-      sheet.getRange('H1').setValue(label).setBackground('#16394a').setFontColor('white').setFontWeight('bold');
-      sheet.getRange('H2').setBackground('#e1f4ee').setNumberFormat('£#,##0.00')
-        .setNote('Enter monthly household expenses in pounds. Clear to hide coverage.')
+    const labels = ['Current spending GBP/month', 'Cut back GBP/month', 'Bills only GBP/month'];
+    const [heading, amounts] = sheet.getRange('H1:J2').getValues();
+    labels.forEach((name, i) => {
+      const cell = ['H','I','J'][i];
+      if (heading[i] !== name && !(i === 0 && heading[i] === label) &&
+          !sheet.getRange(cell + '1:' + cell + '2').isBlank())
+        throw Error('Check Cash ' + cell + '1:' + cell + '2 before setting up monthly expenses.');
+      if (amounts[i] !== '') {
+        if (!cashPence_(amounts[i], 'Cash ' + cell + '2'))
+          throw Error('Enter positive monthly expenses or leave the amount blank.');
+      }
+    });
+    if (labels.some((name, i) => heading[i] !== name)) {
+      sheet.getRange('H1:J1').setValues([labels]).setBackground('#16394a').setFontColor('white').setFontWeight('bold');
+      sheet.getRange('H2:J2').setBackground('#e1f4ee').setNumberFormat('£#,##0.00')
+        .setNote('Enter monthly household expenses in pounds. Clear to hide this scenario.')
         .setDataValidation(SpreadsheetApp.newDataValidation().requireNumberGreaterThan(0)
           .setAllowInvalid(false).build());
-      sheet.setColumnWidth(8, 215);
+      sheet.setColumnWidths(8, 3, 235);
     }
-    const [[title], [expenses]] = setting.getValues();
-    if (title !== label) throw Error('Cash H1:H2 is reserved for base expenses. Check existing data.');
     const [titles, ...data] = sheet.getDataRange().getValues();
     if (headers.some((name, i) => titles[i] !== name)) throw Error('Check the Cash headers.');
     // A date and its balance often arrive as separate edits. Keep the last good snapshot.
@@ -50,8 +59,8 @@ function updateCash_(editing) {
       return false;
     }
     const rows = latestCash_(data, trackerDate_(new Date()));
-    if (output.getMaxColumns() < 28)
-      output.insertColumnsAfter(output.getMaxColumns(), 28 - output.getMaxColumns());
+    if (output.getMaxColumns() < 51)
+      output.insertColumnsAfter(output.getMaxColumns(), 51 - output.getMaxColumns());
     const previous = output.getRange(2, 23, Math.max(1, output.getLastRow() - 1), 6).getValues();
     if (previous.some(row => row.some(v => v !== '')) &&
         headers.some((name, i) => previous[0][i] !== name))
@@ -59,11 +68,13 @@ function updateCash_(editing) {
     const summary = output.getRange('W1:X1');
     if (!summary.isBlank() && summary.getValues()[0][0] !== label)
       throw Error('Current W1:X1 already contains other data.');
-    const valid = Number.isFinite(expenses) && expenses >= 0.01;
-    if (expenses !== '') cashPence_(expenses, 'Cash H2');
-    summary.setValues([[label, valid ? expenses : '']]);
+    const extra = output.getRange('AX4:AY5');
+    if (!extra.isBlank() && extra.getValues()[0].some((name, i) => name !== labels[i + 1]))
+      throw Error('Current AX4:AY5 already contains other data.');
+    summary.setValues([[label, amounts[0]]]);
     output.getRange('X1').setNumberFormat('£#,##0.00');
-    if (!valid && expenses !== '') book.toast('Enter a positive monthly amount in Cash H2.');
+    extra.setValues([labels.slice(1), amounts.slice(1)]);
+    output.getRange('AX5:AY5').setNumberFormat('£#,##0.00');
     const block = [headers, ...rows];
     while (block.length < previous.length) block.push(Array(6).fill(''));
     output.getRange(2, 23, block.length, 6).setValues(block);

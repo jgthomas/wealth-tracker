@@ -92,6 +92,8 @@ export interface Snapshot {
   rows: Holding[];
   cash: CashAccount[];
   monthlyExpenses: number | null;
+  cutBackExpenses: number | null;
+  billsOnlyExpenses: number | null;
   crypto: CryptoRow[] | null;
   house: House | null;
   refresh: { full: string; etfs: string; since: string };
