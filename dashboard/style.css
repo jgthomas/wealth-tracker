@@ -829,12 +829,13 @@ dialog::backdrop {
   gap: 16px;
   margin-top: 16px;
 }
+.cash-coverage { grid-template-columns: repeat(2, 1fr) }
 .coverage div { color: var(--muted); font-size: 14px }
 .coverage b { display: block; margin-top: 5px; font-size: 20px; color: var(--tab) }
 [data-theme="dark"] .coverage b { color: var(--tab-dark) }
 @media (max-width: 700px) {
   .coverage { grid-template-columns: repeat(2, 1fr) }
-  .coverage div:first-child { grid-column: 1 / -1 }
+  .coverage:not(.cash-coverage) div:first-child { grid-column: 1 / -1 }
   .coverage b { font-size: 17px }
 }
 
@@ -873,7 +874,6 @@ dialog::backdrop {
   #cash-panel .crypto thead { display: none }
   #cash-panel .crypto td:nth-child(2)::after { content: " units" }
   #cash-panel .crypto td:nth-child(3) { text-align: left; color: var(--muted) }
-  #cash-panel .crypto td:nth-child(3)::after { content: " each" }
   #cash-panel .coverage b { overflow-wrap: anywhere }
 }
 .cash-placeholder span svg { display: block; width: 1em; height: 1em }

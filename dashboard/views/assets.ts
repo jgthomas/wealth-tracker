@@ -99,11 +99,9 @@ export function renderCrypto(
 function coverageCard(title: string, total: number, monthlyExpenses: number | null) {
   const coverage = cashCoverage(total, monthlyExpenses);
   if (!coverage) return "";
-  const months = (n: number) => (hidden ? "•••" : n + (n === 1 ? " month" : " months"));
-  return `<section><h2>${title}</h2><div class="coverage">
-    <div>Monthly expenses<b>${money(monthlyExpenses!)}</b></div>
-    <div>All expenses<b>${months(coverage.full)}</b></div>
-    <div>My half<b>${months(coverage.half)}</b></div>
+  return `<section><h2>${title}</h2><div class="coverage cash-coverage">
+    <div>Expenses<b>${money(monthlyExpenses!)}</b></div>
+    <div>Months covered<b>${hidden ? "•••" : coverage.full}</b></div>
   </div></section>`;
 }
 
