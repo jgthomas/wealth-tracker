@@ -117,7 +117,7 @@ test("Access protects every route and only the Current range is read", async (t)
     await token({ type: "org" }),
   ];
   for (const jwt of credentials) {
-    for (const path of ["/", "/assets/index.js", "/api/portfolio"]) {
+    for (const path of ["/", "/assets/index.js", "/apple-touch-icon.png", "/api/portfolio"]) {
       const response = await request(path, jwt);
       assert.equal(response.status, 403);
       assert.match(response.headers.get("cache-control"), /no-store/);
@@ -126,6 +126,7 @@ test("Access protects every route and only the Current range is read", async (t)
   const approved = await token();
   assert.equal((await request("/", approved, {})).status, 403);
   assert.equal(await (await request("/", approved)).text(), "dashboard");
+  assert.equal(await (await request("/apple-touch-icon.png", approved)).text(), "dashboard");
   assert.equal((await request("/sample.csv", approved)).status, 404);
   assert.deepEqual(calls, []);
   const response = await request("/api/portfolio?range=Accounts", approved);
