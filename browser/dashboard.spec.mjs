@@ -374,3 +374,49 @@ test("pension switch is shared across Family and the pension owner", async ({ pa
   await expect(toggle).toBeChecked();
   await expect(page.locator("#total")).toHaveText("£444,849.50");
 });
+
+test("House sale scenarios follow CSV selection, ownership and privacy", async ({ page }) => {
+  const rows = Papa.parse(readFileSync(sample, "utf8"), { skipEmptyLines: true }).data;
+  rows[0][25] = "£210,000.00";
+  rows[0][65] = "Sale price GBP";
+  rows[0][66] = "Scenario equity GBP";
+  rows[0][67] = "Selected scenario";
+  for (const [i, v] of [240000, 210000, 260000, 190000].entries()) {
+    rows[i + 1][65] = v + 140500;
+    rows[i + 1][66] = v;
+  }
+  rows[1][67] = "2.00";
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  await page
+    .locator("#file")
+    .setInputFiles({ name: "Current.csv", mimeType: "text/csv", buffer: Buffer.from(Papa.unparse(rows)) });
+  await expect(page.locator("#total")).toHaveText("£314,849.50");
+  await page.locator("#sections").getByText("House").click();
+  await expect(page.locator("#total")).toHaveText("£210,000.00");
+  await expect(page.locator("#house-art")).toBeHidden();
+  await expect(page.locator("#house-range")).toContainText(
+    "Halifax House Price Index, with an additional pessimistic £330.5k scenario.",
+  );
+  await expect(page.locator(".sale-price")).toHaveText(["£330.5k", "£350.5k", "£380.5k", "£400.5k"]);
+  await page.locator("#house-range").evaluate((el) => el.ownerDocument.fonts.ready);
+  const labels = await page
+    .locator(".sale-price")
+    .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+  for (const [index, label] of labels.entries()) {
+    expect(label.width).toBeGreaterThan(label.height);
+    if (index) expect(label.left).toBeGreaterThan(labels[index - 1].right);
+  }
+  await expect(page.locator(".chosen .sale-equity")).toHaveText("£210,000.00");
+  await page.locator("#owners").getByText("Robin").click();
+  await expect(page.locator(".chosen .sale-equity")).toHaveText("£105,000.00");
+  await expect(page.locator("#house-art")).toBeHidden();
+  await expect(page.locator(".chosen .sale-price")).toHaveText("£350.5k");
+  await page.locator("#privacy").click();
+  await expect(page.locator("#house-range")).not.toContainText("£");
+  await page.locator("#owners").getByText("Sam").click();
+  await expect(page.locator("#house-range")).toHaveCount(0);
+  await expect(page.locator("#house-art")).toBeVisible();
+  await page.locator("#owners").getByText("Alex").click();
+  await expect(page.locator("#house-art")).toBeHidden();
+});

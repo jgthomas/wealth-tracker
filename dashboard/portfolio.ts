@@ -6,6 +6,8 @@ import {
   incomeHeaders,
   scenarioHeaders,
   annuityHeaders,
+  houseRangeHeaders,
+  houseRangeStart,
 } from "../shared/current.ts";
 import type { Holding, Snapshot, CashAccount, House, Token, CryptoRow } from "../shared/types.ts";
 type Valued = { value: number | null };
@@ -202,7 +204,7 @@ export function parseSnapshotRows(input: unknown, { raw = true } = {}): Snapshot
   const expenses =
     summary[column.expensesLabel] === "Base expenses GBP/month" ? summary[column.expenses] : "";
   const monthlyExpenses = expenses?.trim() ? cashAmount(expenses) : null;
-  const house = parseHouse(summary, columns);
+  const house = parseHouse(summary, columns, data.slice(header, header + 4));
   const scenarioStart = column.end + incomeHeaders.length;
   const hasScenario = scenarioHeaders.every((label, i) => summary[scenarioStart + i] === label);
   const annuityStart = scenarioStart + scenarioHeaders.length;
@@ -307,14 +309,43 @@ export function cashForOwner(cash: CashAccount[], owner = "") {
   return owner ? cash.filter((item) => item.owner === owner) : cash;
 }
 
-function parseHouse(summary: string[], columns: string[]) {
+function parseHouse(summary: string[], columns: string[], lines: string[][]): House | null {
+  const start = houseRangeStart;
+  const hasRange = houseRangeHeaders.every((name, i) => summary[start + i] === name);
+  const choice = hasRange ? columns[start + 2]?.trim() : "";
+  const selected = choice ? Number(choice) : 0;
+  if (
+    choice &&
+    (!/^[1-4](?:\.0+)?$/.test(choice) ||
+      !summary[column.equity]?.trim() ||
+      summary[column.equity].startsWith("#"))
+  )
+    throw Error("Check the selected sale price and equity in House.");
   if (summary[column.houseLabel] !== "Home equity GBP" || !summary[column.equity]?.trim()) return null;
   const owners = summary.slice(column.owners, column.crypto).map((name) => name.trim());
   if (owners.length !== 2 || owners.some((name) => !name) || owners[0] === owners[1]) return null;
   const equity = summary[column.equity].trim();
   const amount = equity.startsWith("-") ? -number(equity.slice(1)) : number(equity);
   const date = summary[column.houseDate] === "Home equity date" ? columns[column.houseDate]?.trim() : "";
-  return { equity: amount, owners, date: date ? parseDate(date) : null };
+  const house: House = { equity: amount, owners, date: date ? parseDate(date) : null };
+  if (hasRange) {
+    const scenarios = lines.flatMap((line, i) => {
+      const sale = line[start]?.trim(),
+        value = line[start + 1]?.trim();
+      if (!sale || !value || !number(sale)) return [];
+      return [
+        {
+          sale: number(sale),
+          equity: value.startsWith("-") ? -number(value.slice(1)) : number(value),
+          selected: selected === i + 1,
+        },
+      ];
+    });
+    if (selected && scenarios.find((item) => item.selected)?.equity !== amount)
+      throw Error("Selected House scenario does not match home equity.");
+    if (scenarios.length === 4) house.scenarios = scenarios.sort((a, b) => a.sale - b.sale);
+  }
+  return house;
 }
 
 export function houseEquity(house: House | null, owner = "") {

@@ -5,6 +5,7 @@ import {
   column,
   currentRange,
   incomeHeaders,
+  houseRangeHeaders,
   annuityHeaders,
   scenarioHeaders,
   cashHeaders,
@@ -13,11 +14,15 @@ import {
 import { parseSnapshotRows } from "../dashboard/portfolio.ts";
 
 test("Current blocks fit the exact read-only Worker range", () => {
-  assert.equal(currentRange, "Current!A:BM");
+  assert.equal(currentRange, "Current!A:BP");
   assert.equal(column.end, 26 + 23);
   assert.equal(
-    column.end + incomeHeaders.length + scenarioHeaders.length + annuityHeaders.length,
-    2 * 26 + 13,
+    column.end +
+      incomeHeaders.length +
+      scenarioHeaders.length +
+      annuityHeaders.length +
+      houseRangeHeaders.length,
+    2 * 26 + 16,
   );
   assert.equal(column.expensesLabel, portfolioHeaders.length);
   assert.equal(column.owners + 2, column.crypto);
@@ -39,13 +44,13 @@ function workbook() {
     };
   }
   const output = {
-    getMaxColumns: () => column.end,
+    getMaxColumns: () => 68,
     getLastRow: () => 2,
     setColumnWidths() {},
     setColumnWidth() {},
     getRange(ref, c, h, w) {
       if (typeof ref === "number") return range([ref, c, h, w].join(","));
-      if (["W1:X1", "Y1:AB1", "AM1:AM2"].includes(ref)) return range(ref);
+      if (["W1:X1", "Y1:AB1", "AM1:AM2", "BN1:BP5"].includes(ref)) return range(ref);
       return chain;
     },
   };
@@ -54,7 +59,7 @@ function workbook() {
     setColumnWidths() {},
     setFrozenRows() {},
     getRange(ref) {
-      return ["B2:C2", "D1:D2"].includes(ref) ? range(ref) : chain;
+      return ["B2:C2", "D1:D2", "A5:C9", "E1:E2", "A6:A9"].includes(ref) ? range(ref) : chain;
     },
   };
   const cash = {
@@ -87,6 +92,14 @@ test("cash and house writers use the expected Current slots without overlapping"
   const equity = writes.get("Y1:AB1")[0];
   assert.deepEqual(equity.slice(2), ["=House!B2", "=House!C2"]);
   assert.match(equity[1], /House!A2/);
+  assert.match(equity[1], /INDEX\(BO2:BO5,BP2\)/);
+  const block = writes.get("BN1:BP5");
+  assert.deepEqual(block[0], houseRangeHeaders);
+  assert.match(block[1][2], /MATCH\(House!E2/);
+  assert.deepEqual(
+    block.slice(1).map((row) => row[1]),
+    [6, 7, 8, 9].map((i) => "=IF(ISNUMBER(House!C" + i + "),House!C" + i + ',"")'),
+  );
   summary.splice(column.houseLabel, 4, equity[0], 200, ...writes.get("B2:C2")[0]);
   const dates = writes.get("AM1:AM2");
   assert.match(dates[1][0], /House!D2/);
@@ -206,7 +219,7 @@ test("house setup upgrades only compatible legacy headers and leaves existing ow
   const inserts = [];
   output.insertColumnsAfter = (col, n) => inserts.push([col, n]);
   ctx.setupHouse();
-  assert.deepEqual(inserts, [[38, 1]]);
+  assert.deepEqual(inserts, [[38, 30]]);
   assert.equal(writes.has("B2:C2"), false);
   assert.equal(writes.get("AM1:AM2")[0][0], "Home equity date");
 });
@@ -241,4 +254,31 @@ test("Current rejects empty headers and unsafe cash precision and ignores unlabe
   }
   summary[0] = "Unexpected";
   assert.throws(read, /Unrecognised Current summary/);
+});
+
+test("House selection reconciles with the summary even with negative or zero equity", () => {
+  const summary = Array(68).fill("");
+  summary.splice(0, 2, "Total value", 0);
+  summary.splice(column.houseLabel, 4, "Home equity GBP", -100, "Alex", "Robin");
+  summary.splice(65, 3, ...houseRangeHeaders);
+  const rows = [[...portfolioHeaders], [], [], []];
+  rows.forEach((row, i) => {
+    row[65] = (i + 1) * 100;
+    row[66] = i * 100 - 100;
+  });
+  rows[0][67] = 1;
+  const read = () => parseSnapshotRows([summary, ...rows]).house;
+  assert.equal(read().scenarios[0].equity, -100);
+  rows[0][67] = 2;
+  assert.throws(read, /does not match/);
+  summary[column.equity] = 0;
+  assert.equal(read().scenarios[1].selected, true);
+  rows[1][66] = "";
+  assert.throws(read, /does not match/);
+  rows[0][67] = "";
+  assert.equal(read().scenarios, undefined);
+  for (const invalid of [5, "2.01", "0.00", "2e0"]) {
+    rows[0][67] = invalid;
+    assert.throws(read, /selected sale/);
+  }
 });

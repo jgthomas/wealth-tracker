@@ -68,7 +68,7 @@ code{font-size:.94em;overflow-wrap:anywhere}table{border-collapse:collapse;width
 <p>One Google Cloud project holds the sign-in client and the service account. They have separate jobs and credentials.</p>
 <div class="grid">
 <article class="a"><strong>Google Auth Platform → Access</strong>The consent screen identifies the app. The web client’s ID and secret go into Cloudflare’s Google identity provider. The authorised origin is the HTTPS team domain. Google returns the browser to <code>/cdn-cgi/access/callback</code> on that domain.</article>
-<article class="b"><strong>Google Cloud IAM → Sheets</strong>The Sheets API is enabled in the project. Sharing the workbook with the service account’s email as Viewer grants read access to the whole file. The Worker limits its query to <code>Current!A:BM</code>. The service account needs no project role.</article>
+<article class="b"><strong>Google Cloud IAM → Sheets</strong>The Sheets API is enabled in the project. Sharing the workbook with the service account’s email as Viewer grants read access to the whole file. The Worker limits its query to <code>Current!A:BP</code>. The service account needs no project role.</article>
 </div>
 <h2>Five private settings in the Worker</h2>
 <table><thead><tr><th>Worker secret</th><th>Where it comes from</th><th>What the Worker checks or uses</th></tr></thead><tbody>

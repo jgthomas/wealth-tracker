@@ -91,7 +91,7 @@ function render() {
   streams.hidden = !income;
   sections.hidden = ownerNav.hidden = income;
   document
-    .querySelectorAll("#second-income, .state-forecast, #income-assumptions, .income-heading")
+    .querySelectorAll("#house-range, #second-income, .state-forecast, #income-assumptions, .income-heading")
     .forEach((el) => el.remove());
   if (income) return renderIncome(currentSnapshot, stream, cashPanel, sample, includeTeachers);
   const { rows: allRows, cash, house, crypto: cryptoBalance } = currentSnapshot;
@@ -113,7 +113,7 @@ function render() {
   }
   $("main").classList.toggle("summary-view", section !== "Investments");
   cashPanel.hidden = !["Cash", "Crypto", "Net Worth"].includes(section);
-  $("#house-art").hidden = section !== "House";
+  if (section !== "House") $("#house-art").hidden = true;
   $("#total-label").textContent = section === "Cash" ? "Total cash balance" : "Total portfolio value";
   const people = new Map(allRows.map((row) => [row.owner, row]));
   const owners = [...people.keys()].sort(
@@ -161,7 +161,7 @@ function render() {
         render();
       },
     );
-  if (section === "House") return renderHouse(currentSnapshot, owner);
+  if (section === "House") return renderHouse(currentSnapshot, owner, sample);
   if (section === "Cash") return renderCash(currentSnapshot, owner, cashPanel);
   if (section === "Crypto") return renderCrypto(currentSnapshot, owner, cashPanel, !source && !cloudflare);
   renderInvestments(allRows, owner);
@@ -269,6 +269,13 @@ async function load(next: Source) {
       snapshot = parseSnapshotRows(await response.json());
     } else {
       snapshot = parseSnapshot(await (await fetch("/sample.csv", { cache: "no-store" })).text());
+    }
+    if (!cloudflare && !file && snapshot.house) {
+      snapshot.house.scenarios = [195000, 220000, 240000, 265000].map((equity) => ({
+        sale: equity + 160000,
+        equity,
+        selected: equity === snapshot.house!.equity,
+      }));
     }
     currentSnapshot = snapshot;
     source = next;

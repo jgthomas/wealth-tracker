@@ -157,8 +157,11 @@ export function renderCash({ cash, monthlyExpenses }: Snapshot, owner: string, c
   icons();
 }
 
-export function renderHouse({ house }: Snapshot, owner: string) {
+const saleThousands = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 });
+
+export function renderHouse({ house }: Snapshot, owner: string, sample: boolean) {
   const amount = houseEquity(house, owner);
+  $("#house-art").hidden = amount !== null;
   $("h1").textContent = "House";
   const status = $("#price-refresh");
   status.hidden = false;
@@ -166,6 +169,32 @@ export function renderHouse({ house }: Snapshot, owner: string) {
   status.textContent =
     amount !== null && house?.date ? "House last updated " + formatDate(house.date) : "No update for now";
   $("#overview").hidden = false;
+  if (amount !== null && house?.scenarios) {
+    const chart = document.createElement("section");
+    chart.id = "house-range";
+    if (!hidden && house.scenarios.some(({ sale }) => saleThousands.format(sale / 1000).length > 5))
+      chart.classList.add("wide-prices");
+    chart.innerHTML = `<h2>Equity by sale price</h2>
+      <div class="sale-line">${house.scenarios
+        .map(
+          ({ sale, equity, selected }) => `
+        <div class="sale-point${selected ? " chosen" : ""}">
+          <span class="sale-equity">${money(owner ? equity / 2 : equity)}</span>
+          <i aria-hidden="true"></i>
+          <span class="sale-price">${hidden ? money(sale) : "£" + saleThousands.format(sale / 1000) + "k"}</span>
+        </div>`,
+        )
+        .join("")}</div>
+      <div class="sale-key">Sale price${house.scenarios.some((item) => item.selected) ? " · Highlighted point used in totals" : " · Manual equity used in totals"}</div>`;
+    if (!sample) {
+      const note = document.createElement("p");
+      note.className = "sale-key";
+      const low = hidden ? "" : "£" + saleThousands.format(house.scenarios[0].sale / 1000) + "k ";
+      note.textContent = `Sale prices are based on the Halifax House Price Index, with an additional pessimistic ${low}scenario.`;
+      chart.append(note);
+    }
+    $("#house-art").before(chart);
+  }
   $("#total-label").textContent = "Home equity value";
   $("#total").textContent = amount === null ? "I just play here" : money(amount);
   $("#counts").textContent = "";

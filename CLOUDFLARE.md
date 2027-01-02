@@ -24,7 +24,7 @@ Use the team hostname without https or a trailing slash, then the AUD tag, then 
 
 ## Connect the private spreadsheet
 
-Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:BM. Keep link sharing restricted.
+Enable Google Sheets API in Google Cloud. Create a dedicated service account without project roles. Share only the tracker spreadsheet with its email as Viewer. This grants read access to the whole workbook. The Worker requests only Current!A:BP. Keep link sharing restricted.
 
 Before enabling Income, sync Apps Script and run `setupIncome()` in `Income.gs` once. Check the settings in Income A9:D9 and A12:B12 and the mirrored values in Current BH2:BM2. The full Income block occupies AX1:BM2. Keep these columns reserved for the dashboard. Update the years remaining manually as time passes.
 

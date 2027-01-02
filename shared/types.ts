@@ -43,6 +43,7 @@ export interface CashAccount {
 }
 
 export interface House {
+  scenarios?: { sale: number; equity: number; selected: boolean }[];
   equity: number;
   owners: string[];
   date: string | null;
